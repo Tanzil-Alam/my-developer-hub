@@ -1200,18 +1200,17 @@ function viewParts(){
         <div style="flex:2;min-width:200px">
           <span style="display:block;font-weight:600;font-size:14px;margin-bottom:6px">Photo (optional)</span>
           <div id="pdrop" tabindex="0" role="button" aria-label="Upload part photo"
-            style="border:2px dashed #cfc9c0;border-radius:18px;padding:14px;text-align:center;cursor:pointer;background:#faf8f4;transition:border-color .2s,background .2s">
-            <div id="pdropEmpty">📷 <b>Tap to upload photo</b><br><small style="color:#8a857d">or drag &amp; drop an image here</small></div>
+            style="border:2px dashed #cfc9c0;border-radius:14px;padding:8px 12px;text-align:center;cursor:pointer;background:#faf8f4;transition:border-color .2s,background .2s">
+            <div id="pdropEmpty" style="font-size:14px">📷 <b>Tap to upload photo</b> <small style="color:#8a857d">or drag &amp; drop</small></div>
             <div id="pdropPreview" style="display:none;position:relative">
-              <img id="pimgPreview" alt="Part photo preview" style="max-height:140px;max-width:100%;border-radius:14px;object-fit:contain">
+              <img id="pimgPreview" alt="Part photo preview" style="max-height:90px;max-width:100%;border-radius:12px;object-fit:contain">
               <button type="button" id="pimgRemove" aria-label="Remove photo"
                 style="position:absolute;top:6px;right:6px;width:32px;height:32px;border:0;border-radius:50%;background:#111;color:#fff;font-size:16px;cursor:pointer">✕</button>
             </div>
           </div>
           <input type="file" id="pfile" accept="image/*" hidden>
-          <label style="margin-top:8px">…or image link<input type="url" id="pimg" autocomplete="off" placeholder="https://…"></label>
         </div>
-        <label style="flex:1;min-width:150px">List<select id="pneeded">
+        <label style="flex:1;min-width:150px;align-self:flex-start">List<select id="pneeded" style="padding:12px 14px">
           <option value="0">In stock</option><option value="1">Needed / wishlist</option></select></label>
       </div>
       <button class="pill" style="justify-content:center">Add part</button>
@@ -1290,7 +1289,7 @@ window.addPart = async e => {
        confirmText:"Add anyway" })) return;
   const done = beginBusy(e.submitter, pendingPartImage ? "Uploading photo…" : "Adding…");
   try {
-    let imageUrl = $("#pimg").value.trim(), stored = true;
+    let imageUrl = "", stored = true;
     if(pendingPartImage){
       try { const up = await uploadPartImage(pendingPartImage); imageUrl = up.url; stored = up.stored; }
       catch(err){ toast("Photo could not be processed — part saved without it.", "error"); }
