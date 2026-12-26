@@ -511,6 +511,7 @@ function renderAuth(msg, ok, tab){
           </div>
           <button class="auth-btn" type="submit">SIGN IN</button>
           <button type="button" id="resend" class="text-link center-link">Resend confirmation email</button>
+          <button type="button" id="resendChip" title="Resend confirmation email" style="position:fixed;right:16px;bottom:16px;z-index:60;display:flex;align-items:center;gap:7px;background:#111;color:#fff;border:0;border-radius:999px;padding:10px 16px;font-size:13px;font-weight:700;box-shadow:0 10px 28px rgba(0,0,0,.28);cursor:pointer">✉️ <span id="resendChipText">Resend email</span></button>
         </form>
         <form class="form auth-panel" id="signupForm" novalidate>
           ${field("user", `<input type="text" id="suName" autocomplete="name" placeholder="Your name" aria-label="Your name">`)}
@@ -601,12 +602,18 @@ function renderAuth(msg, ok, tab){
     } finally { done(); } };
   const paintResend = () => {
     const btn = $("#resend"); if(!btn) return;
+    const chip = $("#resendChip"), chipText = $("#resendChipText");
     const left = Math.ceil((resendCooldownUntil() - Date.now()) / 1000);
-    if(left > 0){ btn.disabled = true; btn.textContent = `Resend confirmation email in ${left}s`; }
+    if(left > 0){ btn.disabled = true; btn.textContent = `Resend confirmation email in ${left}s`;
+      if(chip){ chip.disabled = true; chip.style.opacity = ".75"; chip.style.cursor = "not-allowed"; }
+      if(chipText) chipText.textContent = `Resend in ${left}s`; }
     else { btn.disabled = false; btn.textContent = "Resend confirmation email";
+      if(chip){ chip.disabled = false; chip.style.opacity = "1"; chip.style.cursor = "pointer"; }
+      if(chipText) chipText.textContent = "Resend email";
       clearInterval(resendTimer); resendTimer = null; } };
   paintResend();
   if(resendCooldownUntil() > Date.now()) resendTimer = setInterval(paintResend, 500);
+  const chipEl = $("#resendChip"); if(chipEl) chipEl.onclick = () => { const b = $("#resend"); if(b && !b.disabled) b.click(); };
   $("#resend").onclick = async e => {
     const email = $("#siEmail").value.trim();
     if(!emailOk(email)) return setMsg("Type your email first, then tap resend.");
@@ -623,6 +630,7 @@ function renderAuth(msg, ok, tab){
             : error.message)
         : "Confirmation email sent. Open it and tap the link \u2014 it may take a minute, and check spam. You only confirm once.", !error);
     } finally { done(); paintResend();
+      if(!resendTimer && resendCooldownUntil() > Date.now()) resendTimer = setInterval(paintResend, 500);
       if(!resendTimer) resendTimer = setInterval(paintResend, 500); } };
   $("#forgot").onclick = async e => {
     const email = $("#siEmail").value.trim();
