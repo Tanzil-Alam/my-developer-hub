@@ -26,6 +26,31 @@ jobs:
         run: |
           if [ ! -d android ]; then npx cap add android; fi
           npx cap sync android
+      - name: Add Google sign-in deep link (intent-filter)
+        run: |
+          python3 - <<'PYEOF'
+          import pathlib, sys
+          manifest = pathlib.Path("android/app/src/main/AndroidManifest.xml")
+          text = manifest.read_text()
+          if "com.tanzil.developerhub" in text and 'android:host="auth"' in text:
+              print("deep-link intent-filter already present")
+              sys.exit(0)
+          intent_filter = """            <intent-filter>
+                          <action android:name="android.intent.action.VIEW" />
+                          <category android:name="android.intent.category.DEFAULT" />
+                          <category android:name="android.intent.category.BROWSABLE" />
+                          <data android:scheme="com.tanzil.developerhub" android:host="auth" />
+                      </intent-filter>
+          """
+          marker = "</activity>"
+          idx = text.find(marker)
+          if idx == -1:
+              sys.exit("MainActivity </activity> not found in AndroidManifest.xml")
+          text = text[:idx] + intent_filter + "        " + text[idx:]
+          manifest.write_text(text)
+          print("deep-link intent-filter injected")
+          PYEOF
+          grep -A5 'com.tanzil.developerhub' android/app/src/main/AndroidManifest.xml
       - name: Build debug APK
         working-directory: android
         run: ./gradlew assembleDebug
