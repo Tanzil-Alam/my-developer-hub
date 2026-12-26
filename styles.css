@@ -213,6 +213,7 @@ button{transition:transform .18s ease,filter .18s ease,background .18s ease,colo
 .remember input{width:17px;height:17px;accent-color:#7c3aed;cursor:pointer}
 .text-link{background:none;border:0;padding:2px;font-size:13px;font-weight:700;color:#7c3aed;cursor:pointer}
 .text-link:hover{text-decoration:underline}
+.text-link:disabled{color:#a79fc0;cursor:not-allowed;text-decoration:none}
 .center-link{align-self:center}
 .auth-btn{justify-self:center;width:min(300px,100%);border:0;border-radius:999px;padding:16px 28px;background:linear-gradient(90deg,#6d28d9,#9333ea);color:#fff;font-weight:800;letter-spacing:.06em;font-size:15px;box-shadow:0 14px 28px rgba(109,40,217,.32)}
 .auth-btn:hover{transform:translateY(-2px);filter:brightness(1.08)}
