@@ -1,6 +1,3 @@
-appId:
-"com.tanzil.developerhub"
-appName:
-"My Developer Hub"
-webDir:
-"www"
+appId:"com.tanzil.developerhub"
+appName:"My Developer Hub"
+webDir:"www"
