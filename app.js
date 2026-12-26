@@ -8,7 +8,8 @@ const configured = cfg.SUPABASE_URL && cfg.SUPABASE_ANON_KEY &&
 const sb = configured && window.supabase ? window.supabase.createClient(cfg.SUPABASE_URL, cfg.SUPABASE_ANON_KEY) : null;
 
 let user = null, section = "dashboard", drawerOpen = false;
-let profile = { name:"", hackatime_key:"", currency:"$", water_goal_ml:2000 };
+let profile = { name:"", age:null, hackatime_key:"", currency:"$", water_goal_ml:2000 };
+let authTab = "signin", lastSection = null, navThumbPos = null;
 let bank = [], parts = [], projects = [], projectParts = [], fitness = [], scores = {};
 let hacka = null; // {todaySec, days:[{date,sec}]}
 let bankQuery = "", partsQuery = "", game = null;
@@ -48,40 +49,103 @@ function renderSetup(){
     <p class="muted">The anon key is safe to publish — Row Level Security keeps every user's data private.</p>
   </div></div>`;
 }
-function renderAuth(msg, ok){
-  $("#app").innerHTML = `<div class="center"><div class="auth-card">
+function renderAuth(msg, ok, tab){
+  if(tab) authTab = tab;
+  const signup = authTab === "signup";
+  $("#app").innerHTML = `<div class="center"><div class="auth-card" id="authCard">
     <div class="logo"><i></i> My Developer Hub</div>
-    <h1>Welcome</h1><p class="muted" style="margin-bottom:18px">Log in to your dashboard, bank, parts, projects and fitness.</p>
-    ${msg?`<div class="${ok?"ok":"err"}" style="margin-bottom:14px">${esc(msg)}</div>`:""}
-    <form class="form" id="authForm">
-      <label>Email<input type="email" id="email" required autocomplete="email" placeholder="you@example.com"></label>
-      <label>Password<input type="password" id="password" required minlength="6" autocomplete="current-password" placeholder="At least 6 characters"></label>
-      <button class="pill" type="submit" style="justify-content:center">Log in</button>
-      <button class="pill light" type="button" id="signup" style="justify-content:center">Create account</button>
-      <button class="pill light" type="button" id="resend" style="justify-content:center">Resend confirmation email</button>
-      <button class="pill light" type="button" id="forgot" style="justify-content:center">Forgot password?</button>
-    </form>
+    <h1 id="authTitle">${signup ? "Create account" : "Welcome back"}</h1>
+    <p class="muted" id="authSub" style="margin-bottom:16px">${signup
+      ? "Make your free account. Just the simple things — no phone number."
+      : "Log in to your dashboard, bank, parts, projects and fitness."}</p>
+    <div class="auth-tabs" role="tablist" aria-label="Sign in or sign up">
+      <span class="auth-tab-thumb ${signup?"right":""}"></span>
+      <button type="button" role="tab" aria-selected="${!signup}" class="${!signup?"active":""}" data-authtab="signin">Sign in</button>
+      <button type="button" role="tab" aria-selected="${signup}" class="${signup?"active":""}" data-authtab="signup">Sign up</button>
+    </div>
+    <div id="authMsg">${msg?`<div class="${ok?"ok":"err"}" style="margin:14px 0">${esc(msg)}</div>`:""}</div>
+    <div class="auth-panels"><div class="auth-track ${signup?"show-signup":""}">
+      <form class="form auth-panel" id="signinForm" novalidate>
+        <label>Email<input type="email" id="siEmail" autocomplete="email" placeholder="you@example.com"></label>
+        <label>Password<input type="password" id="siPassword" autocomplete="current-password" placeholder="Your password"></label>
+        <button type="button" id="forgot" style="align-self:flex-end;background:none;border:0;padding:2px 2px 6px;margin-top:-6px;font-size:13px;font-weight:600;color:#7c3aed;cursor:pointer">Forgot password?</button>
+        <button class="pill" type="submit" style="justify-content:center">Log in</button>
+        <button class="pill light" type="button" id="resend" style="justify-content:center">Resend confirmation email</button>
+      </form>
+      <form class="form auth-panel" id="signupForm" novalidate>
+        <label>Your name<input type="text" id="suName" autocomplete="name" placeholder="e.g. Tanzil"></label>
+        <label>Age<input type="number" id="suAge" min="5" max="120" inputmode="numeric" placeholder="e.g. 16"></label>
+        <label>Email<input type="email" id="suEmail" autocomplete="email" placeholder="you@example.com"></label>
+        <label>Password<input type="password" id="suPassword" autocomplete="new-password" placeholder="At least 6 characters"></label>
+        <label>Confirm password<input type="password" id="suConfirm" autocomplete="new-password" placeholder="Type the password again"></label>
+        <button class="pill" type="submit" style="justify-content:center">Create account</button>
+      </form>
+    </div></div>
     <p class="muted" style="text-align:center;margin-top:16px">By using My Developer Hub you agree to our
       <a href="terms.html">Terms &amp; Conditions</a> and <a href="privacy.html">Privacy Policy</a>.</p>
     </div></div>`;
-  const creds = () => ({ email: $("#email").value.trim(), password: $("#password").value });
-  $("#authForm").onsubmit = async e => { e.preventDefault();
-    const { error } = await sb.auth.signInWithPassword(creds());
-    if(error) renderAuth(error.message); };
-  $("#signup").onclick = async () => {
-    const { data, error } = await sb.auth.signUp({ ...creds(), options:{ emailRedirectTo: location.origin + location.pathname } });
-    if(error) return renderAuth(error.message);
-    if(!data.session) renderAuth("Account created. Check your email to confirm, then log in.", true); };
+  const setMsg = (m, good) => { $("#authMsg").innerHTML =
+    m ? `<div class="${good?"ok":"err"}" style="margin:14px 0">${esc(m)}</div>` : ""; };
+  const emailOk = v => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v);
+  const switchTab = tab => {
+    if(tab === authTab) return;
+    authTab = tab;
+    const su = tab === "signup";
+    document.querySelector(".auth-tab-thumb").classList.toggle("right", su);
+    document.querySelector(".auth-track").classList.toggle("show-signup", su);
+    document.querySelectorAll("[data-authtab]").forEach(b => {
+      b.classList.toggle("active", b.dataset.authtab === tab);
+      b.setAttribute("aria-selected", b.dataset.authtab === tab); });
+    $("#authTitle").textContent = su ? "Create account" : "Welcome back";
+    $("#authSub").textContent = su
+      ? "Make your free account. Just the simple things — no phone number."
+      : "Log in to your dashboard, bank, parts, projects and fitness.";
+    setMsg("");
+  };
+  document.querySelectorAll("[data-authtab]").forEach(b =>
+    b.onclick = () => switchTab(b.dataset.authtab));
+  // swipe left/right on the card switches Sign in <-> Sign up
+  let tx = null, ty = null;
+  const card = $("#authCard");
+  card.addEventListener("touchstart", e => { tx = e.touches[0].clientX; ty = e.touches[0].clientY; }, {passive:true});
+  card.addEventListener("touchend", e => {
+    if(tx === null) return;
+    const dx = e.changedTouches[0].clientX - tx, dy = e.changedTouches[0].clientY - ty;
+    tx = ty = null;
+    if(Math.abs(dx) > 60 && Math.abs(dy) < 50)
+      switchTab(dx < 0 ? "signup" : "signin");
+  }, {passive:true});
+  $("#signinForm").onsubmit = async e => { e.preventDefault();
+    const email = $("#siEmail").value.trim(), password = $("#siPassword").value;
+    if(!emailOk(email)) return setMsg("Please type a correct email address.");
+    if(!password) return setMsg("Please type your password.");
+    const { error } = await sb.auth.signInWithPassword({ email, password });
+    if(error) setMsg(error.message); };
+  $("#signupForm").onsubmit = async e => { e.preventDefault();
+    const name = $("#suName").value.trim();
+    const age = Number($("#suAge").value);
+    const email = $("#suEmail").value.trim();
+    const password = $("#suPassword").value, confirm = $("#suConfirm").value;
+    if(name.length < 2) return setMsg("Please type your name.");
+    if(!Number.isInteger(age) || age < 5 || age > 120) return setMsg("Please type your age (between 5 and 120).");
+    if(!emailOk(email)) return setMsg("Please type a correct email address.");
+    if(password.length < 6) return setMsg("Password must be at least 6 characters.");
+    if(password !== confirm) return setMsg("Passwords do not match. Type them again.");
+    const { data, error } = await sb.auth.signUp({ email, password,
+      options:{ emailRedirectTo: location.origin + location.pathname, data:{ name, age } } });
+    if(error) return setMsg(error.message);
+    if(!data.session) renderAuth("Account created. Check your email to confirm, then sign in.", true, "signin"); };
   $("#resend").onclick = async () => {
-    const email = $("#email").value.trim();
-    if(!email) return renderAuth("Type your email first, then tap resend.");
+    const email = $("#siEmail").value.trim();
+    if(!emailOk(email)) return setMsg("Type your email first, then tap resend.");
     const { error } = await sb.auth.resend({ type:"signup", email, options:{ emailRedirectTo: location.origin + location.pathname } });
-    renderAuth(error ? error.message : "Confirmation email sent again. Check your inbox and spam.", !error); };
+    setMsg(error ? error.message : "Confirmation email sent again. Check your inbox and spam.", !error); };
   $("#forgot").onclick = async () => {
-    const email = $("#email").value.trim();
-    if(!email) return renderAuth("Type your email first, then tap Forgot password.");
+    const email = $("#siEmail").value.trim();
+    if(!emailOk(email)) return setMsg("Type your email first, then tap Forgot password.");
     const { error } = await sb.auth.resetPasswordForEmail(email, { redirectTo: location.origin + location.pathname });
-    renderAuth(error ? error.message : "Password reset email sent. Open the link in your inbox to set a new password.", !error); };
+    setMsg(error ? error.message : "Password reset email sent. Open the link in your inbox to set a new password.", !error); };
+  initTilt();
 }
 /* password recovery: user arrives from reset email link */
 if (location.hash.includes("type=recovery")) {
@@ -109,9 +173,24 @@ async function loadAll(){
       sb.from("game_scores").select("*")
     ]);
     for(const r of [p,b,pa,pr,pp,f,g]) if(r.error) throw r.error;
-    if(p.data) profile = Object.assign(profile,p.data);
-    else { const ins = await sb.from("profiles").insert({id:user.id,user_id:user.id}).select().single();
-           if(!ins.error) profile = Object.assign(profile,ins.data); }
+    const meta = user.user_metadata || {};
+    if(p.data){
+      profile = Object.assign(profile,p.data);
+      const fill = {};
+      if(!profile.name && meta.name) fill.name = meta.name;
+      if((profile.age === null || profile.age === undefined) && meta.age) fill.age = Number(meta.age);
+      if(Object.keys(fill).length){
+        let up = await sb.from("profiles").update(fill).eq("id",user.id);
+        if(up.error && "age" in fill){ delete fill.age;
+          if(Object.keys(fill).length) up = await sb.from("profiles").update(fill).eq("id",user.id); }
+        if(!up.error) Object.assign(profile, fill);
+      }
+    } else {
+      const row = { id:user.id, user_id:user.id, name:meta.name||"", age:meta.age?Number(meta.age):null };
+      let ins = await sb.from("profiles").insert(row).select().single();
+      if(ins.error){ delete row.age; ins = await sb.from("profiles").insert(row).select().single(); }
+      if(!ins.error) profile = Object.assign(profile,ins.data);
+    }
     bank=b.data; parts=pa.data; projects=pr.data; projectParts=pp.data; fitness=f.data;
     scores={}; g.data.forEach(s=>scores[s.game]=Number(s.best));
     render();
@@ -139,13 +218,16 @@ const hrs = sec => { const h=sec/3600; return h>=1 ? h.toFixed(1)+"h" : Math.rou
 
 /* ---------------- shell ---------------- */
 function render(){
-  const nav = SECTIONS.map(([id,label]) =>
-    `<button class="${section===id?"active":""}" onclick="go('${id}')">${label}</button>`).join("");
+  const navBtns = SECTIONS.map(([id,label]) =>
+    `<button class="${section===id?"active":""}" data-nav="${id}" onclick="go('${id}')">${label}</button>`).join("");
+  const nav = `<span class="nav-thumb" aria-hidden="true" ${navThumbPos?
+    `style="width:${navThumbPos.width}px;transform:translateX(${navThumbPos.left}px);opacity:1"`:""}></span>` + navBtns;
+  const drawerNav = navBtns;
   const body = {dashboard:viewDashboard,bank:viewBank,parts:viewParts,projects:viewProjects,
     fitness:viewFitness,games:viewGames,settings:viewSettings}[section]();
   $("#app").innerHTML = `
     <div class="drawer ${drawerOpen?"open":""}" onclick="if(event.target===this)toggleDrawer(false)">
-      <div class="drawer-panel"><div class="logo" style="margin-bottom:14px"><i></i> My Developer Hub</div>${nav}</div>
+      <div class="drawer-panel"><div class="logo" style="margin-bottom:14px"><i></i> My Developer Hub</div>${drawerNav}</div>
     </div>
     <div class="wrap">
       <header class="topbar">
@@ -153,13 +235,74 @@ function render(){
         <div class="logo"><i></i> My Developer Hub</div>
         <nav class="nav">${nav}</nav>
       </header>
-      ${body}
+      <div class="${section!==lastSection?"section-anim":""}">${body}</div>
     </div>`;
+  lastSection = section;
+  positionNavThumb(); initTilt();
   const mount = {snake:mountSnake,memory:mountMemory}[game];
   if(section==="games" && mount) mount();
 }
 window.go = id => { section=id; drawerOpen=false; if(id!=="games") stopSnake(); render(); window.scrollTo(0,0); };
-window.toggleDrawer = open => { drawerOpen=open; render(); };
+window.toggleDrawer = open => {
+  if(!open && drawerOpen){
+    const d = document.querySelector(".drawer");
+    if(d && !matchMedia("(prefers-reduced-motion: reduce)").matches){
+      d.classList.add("closing");
+      setTimeout(()=>{ drawerOpen=false; render(); }, 190);
+      return;
+    }
+  }
+  drawerOpen=open; render();
+};
+function positionNavThumb(){
+  const nav = document.querySelector(".topbar .nav");
+  if(!nav) return;
+  const active = nav.querySelector("button.active"), thumb = nav.querySelector(".nav-thumb");
+  if(!active || !thumb) return;
+  const place = () => { thumb.style.width = active.offsetWidth+"px";
+    thumb.style.transform = `translateX(${active.offsetLeft}px)`; thumb.style.opacity = "1";
+    navThumbPos = { left: active.offsetLeft, width: active.offsetWidth }; };
+  requestAnimationFrame(place);
+  if(!nav._thumbResize){ nav._thumbResize = true;
+    addEventListener("resize", () => { const a=document.querySelector(".topbar .nav button.active");
+      const t=document.querySelector(".topbar .nav .nav-thumb");
+      if(a&&t){ t.style.width=a.offsetWidth+"px"; t.style.transform=`translateX(${a.offsetLeft}px)`; } }); }
+}
+/* subtle 3D tilt + brightness on cards (desktop mouse only) */
+function initTilt(){
+  if(!matchMedia("(pointer:fine)").matches ||
+     matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+  document.querySelectorAll(".card,.info,.hero-dark,.item,.game-card,.auth-card,.strip").forEach(el => {
+    if(el._tilt) return; el._tilt = true; el.classList.add("tilt");
+    const max = el.classList.contains("auth-card") ? 2.5 : 4;
+    el.addEventListener("pointermove", e => {
+      if(e.pointerType !== "mouse") return;
+      if(el.contains(document.activeElement) && /INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName)) return;
+      const r = el.getBoundingClientRect();
+      const x = (e.clientX-r.left)/r.width - .5, y = (e.clientY-r.top)/r.height - .5;
+      el.style.transform = `perspective(900px) rotateX(${(-y*max).toFixed(2)}deg) rotateY(${(x*max).toFixed(2)}deg) translateY(-2px)`;
+      el.style.filter = "brightness(1.03)";
+    });
+    el.addEventListener("pointerleave", () => { el.style.transform=""; el.style.filter=""; });
+  });
+}
+/* edge swipe (touch) moves between sections; games keep their own swipes */
+(function(){
+  let sx=null, sy=null;
+  addEventListener("touchstart", e => {
+    if(!user || section==="games" || drawerOpen){ sx=null; return; }
+    const x=e.touches[0].clientX;
+    if(x<26 || x>innerWidth-26){ sx=x; sy=e.touches[0].clientY; } else sx=null;
+  }, {passive:true});
+  addEventListener("touchend", e => {
+    if(sx===null) return;
+    const dx=e.changedTouches[0].clientX-sx, dy=e.changedTouches[0].clientY-sy; sx=null;
+    if(Math.abs(dx)<70 || Math.abs(dy)>60) return;
+    const i=SECTIONS.findIndex(([id])=>id===section);
+    const next=SECTIONS[i+(dx<0?1:-1)];
+    if(next) go(next[0]);
+  }, {passive:true});
+})();
 function titleRow(title, extra=""){
   const d = new Date().toLocaleDateString(undefined,{weekday:"short",day:"numeric",month:"short",year:"numeric"});
   return `<div class="title-row"><h1>${esc(title)}</h1><span class="pill">${d}</span>${extra}</div>`;
@@ -585,6 +728,7 @@ function viewSettings(){
     <div class="card"><div class="panel-h"><h3>Profile</h3></div>
       <form class="form" onsubmit="saveSettings(event)">
         <label>Your name<input type="text" id="sname" value="${esc(profile.name||"")}" placeholder="Your name"></label>
+        <label>Age<input type="number" id="sage" min="5" max="120" inputmode="numeric" value="${profile.age??""}" placeholder="Your age"></label>
         <label>Money currency symbol<input type="text" id="scur" value="${esc(profile.currency||"$")}" maxlength="4"></label>
         <label>Hackatime ID or API key
           <input type="password" id="shack" value="${esc(profile.hackatime_key||"")}" placeholder="Paste ID or key (stays private)">
@@ -612,8 +756,13 @@ function viewSettings(){
   </div>`;
 }
 window.saveSettings = async e => { e.preventDefault();
-  const patch={name:$("#sname").value.trim(),currency:$("#scur").value.trim()||"$",hackatime_key:$("#shack").value.trim()};
-  const {error}=await sb.from("profiles").update(patch).eq("id",user.id);
+  const ageVal = $("#sage").value.trim();
+  if(ageVal && (!Number.isInteger(Number(ageVal)) || Number(ageVal) < 5 || Number(ageVal) > 120))
+    return toast("Age must be between 5 and 120.");
+  const patch={name:$("#sname").value.trim(),age:ageVal?Number(ageVal):null,currency:$("#scur").value.trim()||"$",hackatime_key:$("#shack").value.trim()};
+  let {error}=await sb.from("profiles").update(patch).eq("id",user.id);
+  if(error){ const noAge={...patch}; delete noAge.age;
+    ({error}=await sb.from("profiles").update(noAge).eq("id",user.id)); }
   if(error) return fail(error); Object.assign(profile,patch); toast("Settings saved");
   hacka=null; if(profile.hackatime_key) loadHackatime(); render(); };
 window.signOut = async () => { stopSnake(); await sb.auth.signOut(); };
