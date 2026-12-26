@@ -59,7 +59,10 @@ function renderAuth(msg, ok){
       <button class="pill" type="submit" style="justify-content:center">Log in</button>
       <button class="pill light" type="button" id="signup" style="justify-content:center">Create account</button>
       <button class="pill light" type="button" id="resend" style="justify-content:center">Resend confirmation email</button>
-    </form></div></div>`;
+    </form>
+    <p class="muted" style="text-align:center;margin-top:16px">By using My Developer Hub you agree to our
+      <a href="terms.html">Terms &amp; Conditions</a> and <a href="privacy.html">Privacy Policy</a>.</p>
+    </div></div>`;
   const creds = () => ({ email: $("#email").value.trim(), password: $("#password").value });
   $("#authForm").onsubmit = async e => { e.preventDefault();
     const { error } = await sb.auth.signInWithPassword(creds());
@@ -585,7 +588,9 @@ function viewSettings(){
         <p class="muted" style="margin-top:10px">Backup includes bank, parts, projects and fitness. It never includes keys.</p></div>
       <div class="card"><div class="panel-h"><h3>Account</h3></div>
         <button class="pill light" style="border:1px solid var(--line)" onclick="signOut()">Sign out</button>
-        <p class="muted" style="margin-top:12px">My Developer Hub · Dashboard, Bank, Parts, Ongoing Projects, Fitness, Games, Settings.</p></div>
+        <p class="muted" style="margin-top:12px">My Developer Hub · Dashboard, Bank, Parts, Ongoing Projects, Fitness, Games, Settings.</p>
+        <p class="muted" style="margin-top:8px"><a href="privacy.html">Privacy Policy</a> · <a href="terms.html">Terms &amp; Conditions</a></p>
+        <p class="muted" style="margin-top:8px">Delete your data: delete entries in the app, or contact the operator via <a href="https://seyam.me" target="_blank" rel="noopener">seyam.me</a> from your account email to delete your whole account and data.</p></div>
     </div>
   </div>`;
 }
