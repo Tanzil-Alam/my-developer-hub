@@ -139,3 +139,112 @@ canvas.game{background:#17121f;border-radius:18px;max-width:100%;touch-action:no
 }
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
 :focus-visible{outline:3px solid var(--purple);outline-offset:2px}
+
+/* ---------- animations: tilt, buttons, sliding nav, auth tabs ---------- */
+.tilt{transition:transform .25s ease,filter .25s ease;will-change:transform}
+button{transition:transform .18s ease,filter .18s ease,background .18s ease,color .18s ease}
+.pill:hover,.round:hover,.small-btn:hover,.qty button:hover,.burger:hover{transform:translateY(-1px);filter:brightness(1.1)}
+.pill:active,.round:active,.small-btn:active,.qty button:active,.burger:active,.nav button:active,.drawer-panel button:active{transform:scale(.96)}
+.info,.game-card{transition:transform .25s ease,filter .25s ease}
+.section-anim{animation:sectionIn .35s ease both}
+@keyframes sectionIn{from{opacity:0;transform:translateY(14px)}to{opacity:1;transform:none}}
+/* sliding active pill in top navigation */
+.nav{position:relative}
+.nav button{position:relative;z-index:1;background:transparent}
+.nav button:hover{filter:brightness(1.05)}
+.nav button.active{background:transparent;color:#fff}
+.nav-thumb{position:absolute;top:0;left:0;height:100%;width:0;border-radius:999px;background:#111;opacity:0;transition:transform .35s cubic-bezier(.4,0,.2,1),width .35s cubic-bezier(.4,0,.2,1),opacity .2s;pointer-events:none}
+/* drawer slide */
+.drawer{opacity:0;transition:opacity .2s ease}
+.drawer.open{opacity:1}
+.drawer-panel{animation:drawerIn .28s cubic-bezier(.32,.72,.24,1) both}
+.drawer.closing{opacity:0}
+.drawer.closing .drawer-panel{animation:drawerOut .19s ease both}
+@keyframes drawerIn{from{transform:translateX(-100%)}to{transform:none}}
+@keyframes drawerOut{from{transform:none}to{transform:translateX(-100%)}}
+/* auth Sign in / Sign up tabs with sliding pill */
+.auth-tabs{position:relative;display:flex;background:#f1efe9;border-radius:999px;padding:5px;margin-bottom:4px}
+.auth-tabs button{flex:1;position:relative;z-index:1;padding:12px;border-radius:999px;font-weight:800;font-size:15px;color:#6f6a63;min-height:48px}
+.auth-tabs button.active{color:#fff}
+.auth-tab-thumb{position:absolute;top:5px;left:5px;width:calc(50% - 5px);height:calc(100% - 10px);border-radius:999px;background:#111;transition:transform .35s cubic-bezier(.4,0,.2,1)}
+.auth-tab-thumb.right{transform:translateX(100%)}
+.auth-panels{overflow:hidden}
+.auth-track{display:flex;width:200%;transition:transform .4s cubic-bezier(.4,0,.2,1)}
+.auth-track.show-signup{transform:translateX(-50%)}
+.auth-panel{width:50%;flex:none;padding:6px 2px 2px}
+@media(max-width:820px){
+  .auth-tab-thumb{background:var(--olive)}
+  .nav-thumb{background:var(--olive)}
+}
+@media(prefers-reduced-motion:reduce){
+  *,*::before,*::after{transition:none!important;animation:none!important}
+  .tilt{transform:none!important}
+}
+/* auth panels: only the active form takes space, slides/fades in */
+.auth-track{display:block;width:auto;transition:none;transform:none!important}
+.auth-panel{width:auto;animation:authPanelIn .35s ease both}
+.auth-track:not(.show-signup) #signupForm{display:none}
+.auth-track.show-signup #signinForm{display:none}
+.auth-track.show-signup #signupForm{animation-name:authPanelInRight}
+@keyframes authPanelIn{from{opacity:0;transform:translateX(-22px)}to{opacity:1;transform:none}}
+@keyframes authPanelInRight{from{opacity:0;transform:translateX(22px)}to{opacity:1;transform:none}}
+
+/* ---------- auth: purple cloud split (reference design) ---------- */
+.auth-page{background:linear-gradient(160deg,#eef0fb,#e7e4f5 55%,#eceae6);padding:26px 18px}
+.auth-shell{display:grid;grid-template-columns:45% 55%;width:min(1060px,100%);min-height:640px;background:#fff;border-radius:26px;overflow:hidden;box-shadow:0 30px 70px rgba(76,29,149,.18)}
+.auth-main{padding:42px 48px 34px;display:flex;flex-direction:column;justify-content:center}
+.auth-main .logo{justify-content:center}
+.auth-main h1{font-size:34px;letter-spacing:-.03em;text-align:center;margin:18px 0 4px}
+.auth-main #authSub{text-align:center;margin-bottom:20px;font-size:14px}
+.auth-main .auth-tabs{max-width:340px;width:100%;margin:0 auto 8px;background:#f1edfb}
+.auth-main .auth-tab-thumb{background:linear-gradient(90deg,#7c3aed,#9333ea)}
+.auth-main .form{gap:14px;margin-top:8px}
+.field{position:relative;display:flex;align-items:center;background:#fff;border-radius:999px;box-shadow:0 10px 26px rgba(109,40,217,.13),0 2px 6px rgba(20,16,40,.06);transition:box-shadow .2s ease,transform .2s ease}
+.field:focus-within{box-shadow:0 12px 30px rgba(109,40,217,.22),0 0 0 3px rgba(147,51,234,.18);transform:translateY(-1px)}
+.field-ic{width:46px;height:46px;flex:none;display:flex;align-items:center;justify-content:center}
+.field-ic svg{width:24px;height:24px}
+.field input{flex:1;min-width:0;border:0!important;background:transparent!important;box-shadow:none!important;border-radius:999px;padding:15px 8px 15px 2px;min-height:52px;outline:none}
+.field input::placeholder{color:#b7b0c9}
+.eye-btn{width:44px;height:44px;flex:none;display:flex;align-items:center;justify-content:center;border-radius:50%}
+.eye-btn svg{width:22px;height:22px}
+.eye-btn:hover{filter:brightness(1.15)}
+.auth-row{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:0 8px}
+.remember{display:flex;align-items:center;gap:7px;font-size:13px;font-weight:600;color:#6f6a7d;cursor:pointer}
+.remember input{width:17px;height:17px;accent-color:#7c3aed;cursor:pointer}
+.text-link{background:none;border:0;padding:2px;font-size:13px;font-weight:700;color:#7c3aed;cursor:pointer}
+.text-link:hover{text-decoration:underline}
+.center-link{align-self:center}
+.auth-btn{justify-self:center;width:min(300px,100%);border:0;border-radius:999px;padding:16px 28px;background:linear-gradient(90deg,#6d28d9,#9333ea);color:#fff;font-weight:800;letter-spacing:.06em;font-size:15px;box-shadow:0 14px 28px rgba(109,40,217,.32)}
+.auth-btn:hover{transform:translateY(-2px);filter:brightness(1.08)}
+.auth-btn:active{transform:scale(.97)}
+.auth-divider{display:flex;align-items:center;gap:14px;color:#a79fc0;font-size:13px;font-weight:700;margin:20px 0 14px}
+.auth-divider::before,.auth-divider::after{content:"";flex:1;height:1px;background:#e6e1f2}
+.google-btn{display:flex;align-items:center;justify-content:center;gap:12px;width:min(340px,100%);margin:0 auto;background:#fff;border:1px solid #e6e1f2;border-radius:999px;padding:14px 24px;font-weight:800;font-size:15px;color:#2b2740;box-shadow:0 10px 24px rgba(76,29,149,.10)}
+.google-btn svg{width:22px;height:22px;flex:none}
+.google-btn:hover{transform:translateY(-2px);filter:brightness(1.03);box-shadow:0 14px 30px rgba(76,29,149,.16)}
+.google-btn:active{transform:scale(.97)}
+.auth-switch{text-align:center;color:#8a84a3;font-size:14px;margin-top:18px}
+.auth-switch .text-link{font-size:14px}
+.auth-legal{text-align:center;margin-top:12px;line-height:1.5}
+.auth-legal a{color:#7c3aed;font-weight:700;text-decoration:none}
+.auth-cloud{position:relative;overflow:hidden;background:#fff;display:flex;align-items:center;justify-content:center}
+.cloud-wave{position:absolute;left:-2%;width:104%;height:210px;pointer-events:none}
+.cloud-top{top:-4px;animation:cloudDrift 14s ease-in-out infinite alternate}
+.cloud-bottom{bottom:-4px;animation:cloudDrift 17s ease-in-out infinite alternate-reverse}
+@keyframes cloudDrift{from{transform:translateX(-8px)}to{transform:translateX(8px)}}
+.cloud-text{position:relative;z-index:1;text-align:center;padding:120px 54px;max-width:520px}
+.cloud-text h2{font-size:38px;letter-spacing:-.03em;margin-bottom:16px}
+.cloud-text p{color:#4c4763;line-height:1.65;font-size:16px}
+@media(max-width:820px){
+  .auth-page{padding:14px 12px;align-items:flex-start}
+  .auth-shell{grid-template-columns:1fr;min-height:0;border-radius:24px}
+  .auth-cloud{order:-1;min-height:196px}
+  .cloud-wave{height:104px}
+  .cloud-text{padding:52px 26px}
+  .cloud-text h2{font-size:28px;margin-bottom:8px}
+  .cloud-text p{font-size:14px;line-height:1.5}
+  .auth-main{padding:26px 22px 28px}
+  .auth-main h1{font-size:29px;margin-top:12px}
+  .auth-btn,.google-btn{width:100%}
+}
+@media(prefers-reduced-motion:reduce){.cloud-wave{animation:none!important}}
