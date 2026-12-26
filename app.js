@@ -883,7 +883,7 @@ function render(){
       <main id="main" tabindex="-1" class="${switched?"section-anim":""}">${body}</main>
     </div>`;
   lastSection = section; lastGame = game;
-  positionNavThumb(); initTilt(); initAnimations(switched);
+  positionNavThumb(); initTilt(); initAnimations(switched); wirePartImagePicker();
   const mount = {snake:mountSnake,memory:mountMemory}[game];
   if(section==="games" && mount) mount();
 }
@@ -1197,7 +1197,20 @@ function viewParts(){
         <label style="flex:1;min-width:100px">Price each<input type="number" id="pprice" min="0" step="any" inputmode="decimal" autocomplete="off" value="0"></label>
       </div>
       <div class="row">
-        <label style="flex:2;min-width:200px">Image link (optional)<input type="url" id="pimg" autocomplete="off" placeholder="https://…"></label>
+        <div style="flex:2;min-width:200px">
+          <span style="display:block;font-weight:600;font-size:14px;margin-bottom:6px">Photo (optional)</span>
+          <div id="pdrop" tabindex="0" role="button" aria-label="Upload part photo"
+            style="border:2px dashed #cfc9c0;border-radius:18px;padding:14px;text-align:center;cursor:pointer;background:#faf8f4;transition:border-color .2s,background .2s">
+            <div id="pdropEmpty">📷 <b>Tap to upload photo</b><br><small style="color:#8a857d">or drag &amp; drop an image here</small></div>
+            <div id="pdropPreview" style="display:none;position:relative">
+              <img id="pimgPreview" alt="Part photo preview" style="max-height:140px;max-width:100%;border-radius:14px;object-fit:contain">
+              <button type="button" id="pimgRemove" aria-label="Remove photo"
+                style="position:absolute;top:6px;right:6px;width:32px;height:32px;border:0;border-radius:50%;background:#111;color:#fff;font-size:16px;cursor:pointer">✕</button>
+            </div>
+          </div>
+          <input type="file" id="pfile" accept="image/*" hidden>
+          <label style="margin-top:8px">…or image link<input type="url" id="pimg" autocomplete="off" placeholder="https://…"></label>
+        </div>
         <label style="flex:1;min-width:150px">List<select id="pneeded">
           <option value="0">In stock</option><option value="1">Needed / wishlist</option></select></label>
       </div>
@@ -1215,6 +1228,59 @@ function viewParts(){
     ? emptyState("search","No matches","Nothing on your wishlist matches your search.")
     : emptyState("needed","Nothing needed right now","Parts you want to buy later will wait for you here."))}</div>`;
 }
+
+/* ---- part photo upload: compress -> Supabase Storage -> public URL,
+        with data-URL fallback so it works before the bucket SQL is run ---- */
+let pendingPartImage = null; // File chosen in Add Part form
+function compressImage(file){
+  return new Promise((resolve, reject) => {
+    const img = new Image();
+    img.onload = () => {
+      const scale = Math.min(1, 800 / Math.max(img.width, img.height));
+      const c = document.createElement("canvas");
+      c.width = Math.round(img.width * scale); c.height = Math.round(img.height * scale);
+      c.getContext("2d").drawImage(img, 0, 0, c.width, c.height);
+      URL.revokeObjectURL(img.src);
+      c.toBlob(b => b ? resolve(b) : reject(new Error("compress")), "image/jpeg", 0.82);
+    };
+    img.onerror = reject;
+    img.src = URL.createObjectURL(file);
+  });
+}
+async function uploadPartImage(file){
+  const blob = await compressImage(file);
+  try {
+    const path = `${user.id}/${Date.now()}.jpg`;
+    const { error } = await sb.storage.from("part-images").upload(path, blob, { contentType:"image/jpeg" });
+    if(error) throw error;
+    return { url: sb.storage.from("part-images").getPublicUrl(path).data.publicUrl, stored:true };
+  } catch(e) {
+    const dataUrl = await new Promise(res => { const r = new FileReader(); r.onload = () => res(r.result); r.readAsDataURL(blob); });
+    return { url: dataUrl, stored:false };
+  }
+}
+function setPendingPartImage(file){
+  if(file){
+    if(!file.type.startsWith("image/")) return toast("That file is not an image. Choose a photo.", "error");
+    if(file.size > 8*1024*1024) return toast("Photo is too big (max 8MB). Choose a smaller one.", "error");
+  }
+  pendingPartImage = file || null;
+  const empty = $("#pdropEmpty"), prev = $("#pdropPreview"), img = $("#pimgPreview");
+  if(!empty) return;
+  if(file){ img.src = URL.createObjectURL(file); empty.style.display="none"; prev.style.display="block"; }
+  else { img.removeAttribute("src"); empty.style.display="block"; prev.style.display="none"; }
+}
+function wirePartImagePicker(){
+  const drop = $("#pdrop"), input = $("#pfile"); if(!drop || drop.dataset.wired) return;
+  drop.dataset.wired = "1";
+  drop.onclick = e => { if(e.target.id !== "pimgRemove") input.click(); };
+  drop.onkeydown = e => { if(e.key === "Enter" || e.key === " "){ e.preventDefault(); input.click(); } };
+  input.onchange = () => setPendingPartImage(input.files[0]);
+  ["dragover","dragenter"].forEach(ev => drop.addEventListener(ev, e => { e.preventDefault(); drop.style.borderColor="#7c3aed"; drop.style.background="#f3efff"; }));
+  ["dragleave","drop"].forEach(ev => drop.addEventListener(ev, e => { e.preventDefault(); drop.style.borderColor="#cfc9c0"; drop.style.background="#faf8f4"; }));
+  drop.addEventListener("drop", e => setPendingPartImage(e.dataTransfer.files[0]));
+  const rm = $("#pimgRemove"); if(rm) rm.onclick = e => { e.stopPropagation(); input.value=""; setPendingPartImage(null); };
+}
 window.addPart = async e => {
   e.preventDefault();
   const name = $("#pname").value.trim(); if(!name) return;
@@ -1222,14 +1288,22 @@ window.addPart = async e => {
      !await confirmDialog({ title:"Add another one?",
        message:`You already have a part called "${name}". Add another one anyway?`,
        confirmText:"Add anyway" })) return;
-  const done = beginBusy(e.submitter, "Adding…");
+  const done = beginBusy(e.submitter, pendingPartImage ? "Uploading photo…" : "Adding…");
   try {
+    let imageUrl = $("#pimg").value.trim(), stored = true;
+    if(pendingPartImage){
+      try { const up = await uploadPartImage(pendingPartImage); imageUrl = up.url; stored = up.stored; }
+      catch(err){ toast("Photo could not be processed — part saved without it.", "error"); }
+    }
     const { data, error } = await sb.from("parts").insert({
       name, quantity:Math.max(0,Number($("#pqty").value)||0),
       price:Math.max(0,Number($("#pprice").value)||0),
-      image_url:$("#pimg").value.trim(), needed:$("#pneeded").value==="1"}).select().single();
+      image_url:imageUrl, needed:$("#pneeded").value==="1"}).select().single();
     if(error) return fail(error);
-    parts.unshift(data); toast("Part added"); render();
+    pendingPartImage = null;
+    parts.unshift(data);
+    toast(stored ? "Part added" : "Part added — photo saved in app (run storage SQL for cloud photos)");
+    render();
   } finally { done(); }
 };
 window.qtyPart = async (id,d,btn) => {
@@ -1261,7 +1335,9 @@ window.editPart = async (id, btn) => {
     fields: [
       { name:"name", label:"Name", value:p.name, required:true, placeholder:"ESP32, servo, LED…" },
       { name:"price", label:"Price each", value:p.price, type:"number", step:"any", inputMode:"decimal",
-        required:true, help:"Price of one piece. Use 0 if it was free." }
+        required:true, help:"Price of one piece. Use 0 if it was free." },
+      { name:"image_url", label:"Image link", value:(p.image_url||"").startsWith("data:") ? "" : (p.image_url||""),
+        placeholder:"https://…", help:"Paste a photo link, or leave as is. Upload new photos from Add part." }
     ],
     validate: v => {
       if(!v.name.trim()) return { field:"name", message:"Enter a name for this part." };
@@ -1273,7 +1349,7 @@ window.editPart = async (id, btn) => {
     },
     onSave: async v => {
       const { data, error } = await sb.from("parts")
-        .update({ name:v.name.trim(), price:Number(v.price) }).eq("id",id).select().single();
+        .update({ name:v.name.trim(), price:Number(v.price), image_url: v.image_url.trim() || ((p.image_url||"").startsWith("data:") ? p.image_url : "") }).eq("id",id).select().single();
       if(error){ console.error(error); return "Could not save. " + (error.message || "Please try again."); }
       Object.assign(p,data); toast("Updated"); render(); return true;
     }
