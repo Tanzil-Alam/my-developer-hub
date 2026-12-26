@@ -51,11 +51,17 @@ let resendTimer = null;
    Track sends from this device so the limit is visible, not a surprise. */
 const emailSends = () => { try { return (JSON.parse(localStorage.getItem("devhub-email-sends")||"[]")).filter(t => Date.now()-t < 3600000); } catch(e){ return []; } };
 const recordEmailSend = () => { try { const a = emailSends(); a.push(Date.now()); localStorage.setItem("devhub-email-sends", JSON.stringify(a)); } catch(e){} paintEmailCounter(); };
+let emailCounterTimer = null;
 const paintEmailCounter = () => { const el = document.querySelector("#emailCounter"); if(!el) return;
   const a = emailSends(); const n = a.length;
-  const next = a.length ? Math.max(0, Math.ceil((a[0]+3600000-Date.now())/60000)) : 0;
-  el.textContent = n >= 4 ? `✉ Emails this hour: ${n} — limit reached, try again in ~${next} min`
-    : `✉ Emails sent this hour: ${n} / 4`; };
+  const mmss = ms => { const t = Math.max(0, Math.ceil(ms/1000)); return Math.floor(t/60) + ":" + String(t%60).padStart(2,"0"); };
+  const cooldown = resendCooldownUntil() - Date.now();
+  const hourly = n >= 4 ? (a[0] + 3600000 - Date.now()) : 0;
+  if(hourly > 0) el.textContent = `✉ Email limit reached — next email in ${mmss(hourly)}`;
+  else if(cooldown > 0) el.textContent = `✉ Next email in ${mmss(cooldown)}`;
+  else el.textContent = `✉ Email ready`;
+  clearInterval(emailCounterTimer);
+  if(hourly > 0 || cooldown > 0) emailCounterTimer = setInterval(paintEmailCounter, 500); };
 const sb = configured && window.supabase ? window.supabase.createClient(cfg.SUPABASE_URL, cfg.SUPABASE_ANON_KEY,
   { auth:{ storage:authStorage, persistSession:true, detectSessionInUrl:true } }) : null;
 
