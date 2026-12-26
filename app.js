@@ -22,12 +22,37 @@ let recoveryMode = initialHash.get("type") === "recovery" ||
   (initialHash.get("error_code") === "otp_expired" && /recovery|password/i.test(recoveryLinkError));
 let recoveryState = recoveryLinkError && recoveryMode ? "error" : "checking"; // checking | ready | success | error
 let recoveryTimer = null;
+/* Email-confirmation arrival on index (old links pointed here; new ones go
+   to confirm.html). type=signup + tokens = just confirmed -> welcome toast.
+   An expired/invalid confirmation link explains itself + offers resend. */
+const confirmArrival = !recoveryMode && initialHash.get("type") === "signup" &&
+  !!(initialHash.get("access_token") || initialHash.get("refresh_token"));
+const confirmLinkError = !recoveryMode && !!(initialHash.get("error") || initialHash.get("error_code"))
+  ? "That confirmation link is invalid or has expired. Type your email below and tap \u201CResend confirmation email\u201D for a fresh one."
+  : "";
+let confirmToastShown = false;
+const requestedTab = new URLSearchParams(location.search).get("tab");
+let pendingEmail = ""; // prefill sign-in after sign-up / resend
+/* Where confirmation emails should land: confirm.html next to this page.
+   Works at devhub.seyam.me/ and tanzil-alam.github.io/my-developer-hub/.
+   Inside the Capacitor app (non-http origin) the email must open the real
+   website, so fall back to the public confirm page. */
+const confirmPageUrl = () => /^https?:$/.test(location.protocol)
+  ? location.origin + location.pathname.replace(/[^/]*$/, "") + "confirm.html"
+  : "https://devhub.seyam.me/confirm.html";
+/* Resend cooldown: Supabase allows one confirmation email per minute per
+   user (and its built-in email has an hourly project limit), so the button
+   counts down instead of silently failing. Persisted across refreshes. */
+const RESEND_COOLDOWN_MS = 60000;
+const resendCooldownUntil = () => { try { return Number(localStorage.getItem("devhub-resend-until")) || 0; } catch(e){ return 0; } };
+const startResendCooldown = () => { try { localStorage.setItem("devhub-resend-until", String(Date.now() + RESEND_COOLDOWN_MS)); } catch(e){} };
+let resendTimer = null;
 const sb = configured && window.supabase ? window.supabase.createClient(cfg.SUPABASE_URL, cfg.SUPABASE_ANON_KEY,
   { auth:{ storage:authStorage, persistSession:true, detectSessionInUrl:true } }) : null;
 
 let user = null, section = "dashboard", drawerOpen = false;
 let profile = { name:"", age:null, hackatime_key:"", currency:"$", water_goal_ml:2000 };
-let authTab = "signin", lastSection = null, navThumbPos = null;
+let authTab = requestedTab === "signup" ? "signup" : "signin", lastSection = null, navThumbPos = null;
 let bank = [], parts = [], projects = [], projectParts = [], fitness = [], scores = {};
 let hacka = null; // {todaySec, days:[{date,sec}]}
 let bankQuery = "", partsQuery = "", game = null;
@@ -371,7 +396,12 @@ async function boot(){
       if(user && recoveryState === "checking"){ recoveryState = "ready"; renderReset(); }
       return;
     }
-    if(user) loadAll(); else renderAuth();
+    if(user){
+      if(confirmArrival && !confirmToastShown){ confirmToastShown = true;
+        try { history.replaceState(null, "", location.pathname); } catch(e){}
+        setTimeout(()=>toast("Email confirmed \u2014 welcome!"), 500); }
+      loadAll();
+    } else renderAuth(confirmLinkError || undefined);
   });
   if(recoveryMode){
     renderReset(recoveryState === "error"
@@ -395,7 +425,12 @@ async function boot(){
   }
   const { data } = await sb.auth.getSession();
   user = data.session ? data.session.user : null;
-  if(user) loadAll(); else renderAuth();
+  if(user){
+    if(confirmArrival && !confirmToastShown){ confirmToastShown = true;
+      try { history.replaceState(null, "", location.pathname); } catch(e){}
+      setTimeout(()=>toast("Email confirmed \u2014 welcome!"), 500); }
+    loadAll();
+  } else renderAuth(confirmLinkError || undefined);
 }
 function renderSetup(){
   document.title = "My Developer Hub";
@@ -451,6 +486,7 @@ const bindEyes = () => document.querySelectorAll("[data-eye]").forEach(b => b.on
 });
 
 function renderAuth(msg, ok, tab){
+  clearInterval(resendTimer); resendTimer = null;
   if(tab) authTab = tab;
   const signup = authTab === "signup";
   document.title = (signup ? "Create account" : "Sign in") + " · My Developer Hub";
@@ -467,7 +503,7 @@ function renderAuth(msg, ok, tab){
       <div id="authMsg">${msg?`<div class="${ok?"ok":"err"}" style="margin:12px 0">${esc(msg)}</div>`:""}</div>
       <div class="auth-panels"><div class="auth-track ${signup?"show-signup":""}">
         <form class="form auth-panel" id="signinForm" novalidate>
-          ${field("mail", `<input type="email" id="siEmail" autocomplete="email" placeholder="E-mail" aria-label="Email">`)}
+          ${field("mail", `<input type="email" id="siEmail" autocomplete="email" placeholder="E-mail" aria-label="Email" value="${esc(pendingEmail)}">`)}
           ${field("lock", `<input type="password" id="siPassword" autocomplete="current-password" placeholder="Password" aria-label="Password">`, "siPassword")}
           <div class="auth-row">
             <label class="remember"><input type="checkbox" id="remember" ${rememberMe()?"checked":""}> Remember me</label>
@@ -541,7 +577,9 @@ function renderAuth(msg, ok, tab){
     const done = beginBusy(e.target.querySelector(".auth-btn"), "SIGNING IN…");
     try {
       const { error } = await sb.auth.signInWithPassword({ email, password });
-      if(error) setMsg(error.message);
+      if(error) setMsg(/not confirmed/i.test(error.message)
+        ? "Your email is not confirmed yet. Open the confirmation link in your inbox (check spam too) \u2014 or tap \u201CResend confirmation email\u201D below."
+        : error.message);
     } finally { done(); } };
   $("#signupForm").onsubmit = async e => { e.preventDefault();
     const name = $("#suName").value.trim();
@@ -556,18 +594,36 @@ function renderAuth(msg, ok, tab){
     const done = beginBusy(e.target.querySelector(".auth-btn"), "CREATING ACCOUNT…");
     try {
       const { data, error } = await sb.auth.signUp({ email, password,
-        options:{ emailRedirectTo: location.origin + location.pathname, data:{ name, age } } });
+        options:{ emailRedirectTo: confirmPageUrl(), data:{ name, age } } });
       if(error) return setMsg(error.message);
-      if(!data.session) renderAuth("Account created. Check your email to confirm, then sign in.", true, "signin");
+      if(!data.session){ pendingEmail = email; startResendCooldown();
+        renderAuth("Account created! Check your email and tap the confirmation link. It may take a minute \u2014 check spam too. You only confirm once; after that, just sign in here.", true, "signin"); }
     } finally { done(); } };
+  const paintResend = () => {
+    const btn = $("#resend"); if(!btn) return;
+    const left = Math.ceil((resendCooldownUntil() - Date.now()) / 1000);
+    if(left > 0){ btn.disabled = true; btn.textContent = `Resend confirmation email in ${left}s`; }
+    else { btn.disabled = false; btn.textContent = "Resend confirmation email";
+      clearInterval(resendTimer); resendTimer = null; } };
+  paintResend();
+  if(resendCooldownUntil() > Date.now()) resendTimer = setInterval(paintResend, 500);
   $("#resend").onclick = async e => {
     const email = $("#siEmail").value.trim();
     if(!emailOk(email)) return setMsg("Type your email first, then tap resend.");
+    if(resendCooldownUntil() > Date.now())
+      return setMsg("Please wait a little \u2014 only one confirmation email per minute can be sent. Check your inbox and spam first.");
     const done = beginBusy(e.currentTarget, "Sending…");
     try {
-      const { error } = await sb.auth.resend({ type:"signup", email, options:{ emailRedirectTo: location.origin + location.pathname } });
-      setMsg(error ? error.message : "Confirmation email sent again. Check your inbox and spam.", !error);
-    } finally { done(); } };
+      const { error } = await sb.auth.resend({ type:"signup", email, options:{ emailRedirectTo: confirmPageUrl() } });
+      pendingEmail = email;
+      startResendCooldown(); // one per minute, even if Supabase rate-limits us
+      setMsg(error
+        ? (/rate|limit|seconds/i.test(error.message)
+            ? "Too many emails for now \u2014 Supabase allows one per minute. Wait for the countdown, check spam, then try again."
+            : error.message)
+        : "Confirmation email sent. Open it and tap the link \u2014 it may take a minute, and check spam. You only confirm once.", !error);
+    } finally { done(); paintResend();
+      if(!resendTimer) resendTimer = setInterval(paintResend, 500); } };
   $("#forgot").onclick = async e => {
     const email = $("#siEmail").value.trim();
     if(!emailOk(email)) return setMsg("Type your email first, then tap Forgot password.");
