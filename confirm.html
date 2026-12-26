@@ -1,0 +1,191 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>Email confirmed · My Developer Hub</title>
+<meta name="description" content="Your My Developer Hub email is confirmed.">
+<meta name="theme-color" content="#eceae6">
+<meta name="robots" content="noindex">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><rect width='100' height='100' rx='24' fill='%23111'/><circle cx='50' cy='50' r='18' fill='%238b5cf6'/></svg>">
+<style>
+  *{box-sizing:border-box}
+  html,body{margin:0;padding:0}
+  body{min-height:100svh;display:flex;align-items:center;justify-content:center;padding:18px;
+    background:#eceae6;color:#211d2e;
+    font-family:system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif}
+  .card{position:relative;overflow:hidden;width:min(560px,100%);background:#fff;border-radius:32px;
+    box-shadow:0 28px 70px rgba(76,29,149,.18);text-align:center}
+  .wave{display:block;width:100%;height:118px}
+  .wave.bottom{height:86px;margin-top:8px}
+  .drift{animation:drift 9s ease-in-out infinite alternate}
+  .drift2{animation:drift 11s ease-in-out infinite alternate-reverse}
+  @keyframes drift{from{transform:translateX(-14px)}to{transform:translateX(14px)}}
+  .body{padding:6px 34px 30px}
+  .logo{display:flex;align-items:center;justify-content:center;gap:9px;font-weight:800;font-size:15px;color:#2b2740}
+  .logo i{width:22px;height:22px;border-radius:7px;background:#111;position:relative;flex:none}
+  .logo i::after{content:"";position:absolute;inset:6px;border-radius:50%;background:#8b5cf6}
+  .badge{width:96px;height:96px;margin:24px auto 6px;border-radius:50%;
+    background:linear-gradient(145deg,#a78bfa,#7c3aed 55%,#5b21b6);
+    display:flex;align-items:center;justify-content:center;
+    box-shadow:0 18px 38px rgba(109,40,217,.38);animation:pop .55s cubic-bezier(.2,1.6,.4,1) both}
+  .badge.error{background:linear-gradient(145deg,#fda4af,#e11d48 60%,#9f1239);box-shadow:0 18px 38px rgba(225,29,72,.30)}
+  @keyframes pop{from{transform:scale(.4);opacity:0}to{transform:scale(1);opacity:1}}
+  .badge svg{width:52px;height:52px}
+  .check-path{stroke-dasharray:60;stroke-dashoffset:60;animation:draw .6s .25s ease-out forwards}
+  @keyframes draw{to{stroke-dashoffset:0}}
+  h1{margin:16px 0 8px;font-size:clamp(28px,6vw,38px);letter-spacing:-.02em}
+  p{margin:0 auto 14px;max-width:42ch;color:#6f6a7d;line-height:1.55;font-size:16px}
+  .count{font-weight:800;color:#6d28d9}
+  .actions{display:flex;flex-direction:column;align-items:center;gap:12px;margin-top:22px}
+  .btn{display:inline-flex;align-items:center;justify-content:center;width:min(320px,100%);
+    border:0;border-radius:999px;padding:16px 28px;cursor:pointer;text-decoration:none;
+    background:linear-gradient(90deg,#6d28d9,#9333ea);color:#fff;font-weight:800;
+    letter-spacing:.05em;font-size:15px;box-shadow:0 14px 28px rgba(109,40,217,.32);
+    transition:transform .18s ease,filter .18s ease}
+  .btn:hover{transform:translateY(-2px);filter:brightness(1.08)}
+  .btn:active{transform:scale(.97)}
+  .btn.light{background:#fff;color:#6d28d9;border:1.5px solid #ddd2f5;box-shadow:0 8px 20px rgba(76,29,149,.08)}
+  .note{font-size:13.5px;color:#948da6;margin:16px auto 0}
+  .progress{width:min(320px,100%);height:6px;margin:18px auto 0;border-radius:999px;background:#efeafd;overflow:hidden}
+  .progress i{display:block;height:100%;width:100%;border-radius:999px;
+    background:linear-gradient(90deg,#6d28d9,#a855f7);transform-origin:left}
+  @media (max-width:520px){.body{padding:2px 22px 24px}.wave{height:88px}.wave.bottom{height:62px}}
+  @media (prefers-reduced-motion:reduce){
+    .drift,.drift2,.badge,.check-path{animation:none!important}
+    .check-path{stroke-dashoffset:0}
+    .btn{transition:none}
+  }
+</style>
+</head>
+<body>
+<main class="card">
+  <svg class="wave drift" viewBox="0 0 600 220" preserveAspectRatio="none" aria-hidden="true">
+    <defs><linearGradient id="cg1" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#9333ea"/><stop offset=".55" stop-color="#6d28d9"/><stop offset="1" stop-color="#4c1d95"/>
+    </linearGradient></defs>
+    <path fill="url(#cg1)" d="M0,0 H600 V70 C540,120 500,60 450,95 C405,128 380,75 330,105 C285,132 255,80 205,105 C160,128 130,85 80,100 C45,110 20,95 0,110 Z"/>
+  </svg>
+
+  <div class="body">
+    <div class="logo"><i></i> My Developer Hub</div>
+    <div class="badge" id="badge" aria-hidden="true">
+      <svg id="badgeIcon" viewBox="0 0 24 24" fill="none">
+        <path class="check-path" d="m4.5 12.5 5 5L19.5 7" stroke="#fff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+      </svg>
+    </div>
+    <h1 id="title">Email confirmed!</h1>
+    <p id="message">Done — your account is ready. Sign in with your email and password to open your hub.</p>
+    <p id="redirectLine">Taking you to Sign in in <span class="count" id="count">5</span> seconds…</p>
+    <div class="progress" id="progress" aria-hidden="true"><i id="progressBar"></i></div>
+    <div class="actions">
+      <a class="btn" id="goBtn" href="index.html?tab=signin">GO TO SIGN IN NOW</a>
+      <button class="btn light" id="closeBtn" type="button">Close this tab</button>
+    </div>
+    <p class="note" id="note"></p>
+  </div>
+
+  <svg class="wave bottom drift2" viewBox="0 0 600 220" preserveAspectRatio="none" aria-hidden="true">
+    <defs><linearGradient id="cg2" x1="0" y1="1" x2="1" y2="0">
+      <stop offset="0" stop-color="#4c1d95"/><stop offset=".5" stop-color="#6d28d9"/><stop offset="1" stop-color="#9333ea"/>
+    </linearGradient></defs>
+    <path fill="url(#cg2)" d="M0,220 H600 V110 C545,70 505,140 455,108 C410,80 382,138 332,112 C288,90 258,142 208,116 C163,94 132,140 82,120 C46,106 20,122 0,108 Z"/>
+  </svg>
+</main>
+
+<script>
+(function(){
+  "use strict";
+  /* This page deliberately does NOT load Supabase: the confirmation link's
+     tokens stay in this tab's URL only, are never stored, and are stripped
+     before redirecting — so the user signs in cleanly on the app tab. */
+  var hash = new URLSearchParams(location.hash.replace(/^#/, ""));
+  var query = new URLSearchParams(location.search);
+  var get = function(k){ return hash.get(k) || query.get(k) || ""; };
+  var error = get("error"), errorCode = get("error_code");
+  var type = get("type");
+  var hasTokens = !!(get("access_token") || get("refresh_token") || get("code") || get("token_hash"));
+  var isError = !!(error || errorCode);
+  var isSuccess = !isError && (hasTokens || type === "signup" || type === "email" || type === "email_change");
+
+  var isPhone = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent) ||
+    (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+  var signInUrl = "index.html?tab=signin";
+  var title = document.getElementById("title");
+  var message = document.getElementById("message");
+  var note = document.getElementById("note");
+  var countEl = document.getElementById("count");
+  var redirectLine = document.getElementById("redirectLine");
+  var progress = document.getElementById("progress");
+  var progressBar = document.getElementById("progressBar");
+  var goBtn = document.getElementById("goBtn");
+  var closeBtn = document.getElementById("closeBtn");
+  goBtn.href = signInUrl;
+
+  /* Wipe tokens from the address bar / history right away. */
+  try { history.replaceState(null, "", location.pathname); } catch(e){}
+
+  var timer = null, left = 5;
+  function stopCountdown(){
+    if(timer){ clearInterval(timer); timer = null; }
+    redirectLine.style.display = "none";
+    progress.style.display = "none";
+  }
+  function goSignIn(){ location.replace(signInUrl); }
+
+  if(isError){
+    document.title = "Confirmation link problem · My Developer Hub";
+    document.getElementById("badge").classList.add("error");
+    document.getElementById("badgeIcon").innerHTML =
+      '<path d="M12 6v8" stroke="#fff" stroke-width="3" stroke-linecap="round"/>' +
+      '<circle cx="12" cy="17.5" r="1.9" fill="#fff"/>';
+    title.textContent = "This link didn't work";
+    message.textContent = (errorCode === "otp_expired" || /expired|invalid/i.test(error + " " + get("error_description")))
+      ? "This confirmation link is invalid or has expired. Go to Sign in, type your email, and tap \u201CResend confirmation email\u201D to get a fresh one."
+      : "Something went wrong with this confirmation link. Go to Sign in and tap \u201CResend confirmation email\u201D to get a new one.";
+    stopCountdown();
+    goBtn.textContent = "GO TO SIGN IN";
+    note.textContent = isPhone ? "Then check your inbox (and spam) for the new email."
+                               : "Then check your inbox (and spam) for the new email.";
+  } else if(isSuccess){
+    note.textContent = isPhone
+      ? "Already have the app open? You can close this tab and sign in there."
+      : "Already have My Developer Hub open in another tab? You can close this tab and sign in there — no need to confirm again.";
+    var started = Date.now();
+    var reduced = window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches;
+    timer = setInterval(function(){
+      var elapsed = (Date.now() - started) / 1000;
+      left = Math.max(0, Math.ceil(5 - elapsed));
+      countEl.textContent = left;
+      if(!reduced) progressBar.style.transform = "scaleX(" + Math.max(0, 1 - elapsed / 5) + ")";
+      if(elapsed >= 5){ clearInterval(timer); timer = null; goSignIn(); }
+    }, 100);
+  } else {
+    /* Opened directly, with no confirmation data in the link. */
+    title.textContent = "Almost there";
+    message.textContent = "Open the confirmation link from your email to finish creating your account. Already confirmed? Just sign in — you never need to confirm twice.";
+    stopCountdown();
+    goBtn.textContent = "GO TO SIGN IN";
+    note.textContent = "No email yet? On the Sign in tab, tap \u201CResend confirmation email\u201D.";
+  }
+
+  goBtn.addEventListener("click", function(e){ e.preventDefault(); stopCountdown(); goSignIn(); });
+  closeBtn.addEventListener("click", function(){
+    stopCountdown();
+    window.close();
+    /* Browsers only allow closing tabs opened by script — if we're still
+       here after a moment, tell the user plainly. */
+    setTimeout(function(){
+      note.textContent = isPhone
+        ? "You can close this tab now, then sign in in the app."
+        : "You can close this tab now, then sign in in your other My Developer Hub tab.";
+      closeBtn.textContent = "You can close this tab now";
+      closeBtn.disabled = true;
+      closeBtn.style.opacity = ".65";
+      closeBtn.style.cursor = "default";
+    }, 350);
+  });
+})();
+</script>
+</body>
+</html>
