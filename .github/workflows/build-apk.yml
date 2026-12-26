@@ -17,6 +17,11 @@ jobs:
           node-version: '20'
       - name: Install dependencies
         run: npm install
+      - name: Prepare web assets
+        run: |
+          mkdir -p www
+          cp index.html styles.css app.js config.js privacy.html terms.html confirm.html manifest.json www/
+          cp -r icons www/ 2>/dev/null || true
       - name: Add Android platform if missing
         run: |
           if [ ! -d android ]; then npx cap add android; fi
