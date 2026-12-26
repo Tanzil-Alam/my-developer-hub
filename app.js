@@ -8,7 +8,7 @@ const configured = cfg.SUPABASE_URL && cfg.SUPABASE_ANON_KEY &&
 const sb = configured && window.supabase ? window.supabase.createClient(cfg.SUPABASE_URL, cfg.SUPABASE_ANON_KEY) : null;
 
 let user = null, section = "dashboard", drawerOpen = false;
-let profile = { name:"", hackatime_key:"", currency:"৳", water_goal_ml:2000 };
+let profile = { name:"", hackatime_key:"", currency:"$", water_goal_ml:2000 };
 let bank = [], parts = [], projects = [], projectParts = [], fitness = [], scores = {};
 let hacka = null; // {todaySec, days:[{date,sec}]}
 let bankQuery = "", partsQuery = "", game = null;
@@ -16,7 +16,7 @@ let bankQuery = "", partsQuery = "", game = null;
 const SECTIONS = [["dashboard","Dashboard"],["bank","Bank"],["parts","Parts"],
   ["projects","Ongoing Projects"],["fitness","Fitness"],["games","Games"],["settings","Settings"]];
 const todayStr = () => { const d=new Date(); return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0"); };
-const fmt = n => (profile.currency || "৳") + Number(n||0).toLocaleString(undefined,{maximumFractionDigits:2});
+const fmt = n => (profile.currency || "$") + Number(n||0).toLocaleString(undefined,{maximumFractionDigits:2});
 const toast = m => { const t=$("#toast"); t.textContent=m; t.classList.add("show"); clearTimeout(t._h); t._h=setTimeout(()=>t.classList.remove("show"),2600); };
 const balance = () => bank.reduce((s,t)=>s+Number(t.amount),0);
 const stockParts = () => parts.filter(p=>!p.needed);
@@ -58,15 +58,21 @@ function renderAuth(msg, ok){
       <label>Password<input type="password" id="password" required minlength="6" autocomplete="current-password" placeholder="At least 6 characters"></label>
       <button class="pill" type="submit" style="justify-content:center">Log in</button>
       <button class="pill light" type="button" id="signup" style="justify-content:center">Create account</button>
+      <button class="pill light" type="button" id="resend" style="justify-content:center">Resend confirmation email</button>
     </form></div></div>`;
   const creds = () => ({ email: $("#email").value.trim(), password: $("#password").value });
   $("#authForm").onsubmit = async e => { e.preventDefault();
     const { error } = await sb.auth.signInWithPassword(creds());
     if(error) renderAuth(error.message); };
   $("#signup").onclick = async () => {
-    const { data, error } = await sb.auth.signUp(creds());
+    const { data, error } = await sb.auth.signUp({ ...creds(), options:{ emailRedirectTo: location.origin + location.pathname } });
     if(error) return renderAuth(error.message);
     if(!data.session) renderAuth("Account created. Check your email to confirm, then log in.", true); };
+  $("#resend").onclick = async () => {
+    const email = $("#email").value.trim();
+    if(!email) return renderAuth("Type your email first, then tap resend.");
+    const { error } = await sb.auth.resend({ type:"signup", email, options:{ emailRedirectTo: location.origin + location.pathname } });
+    renderAuth(error ? error.message : "Confirmation email sent again. Check your inbox and spam.", !error); };
 }
 
 /* ---------------- data ---------------- */
@@ -559,7 +565,7 @@ function viewSettings(){
     <div class="card"><div class="panel-h"><h3>Profile</h3></div>
       <form class="form" onsubmit="saveSettings(event)">
         <label>Your name<input type="text" id="sname" value="${esc(profile.name||"")}" placeholder="Your name"></label>
-        <label>Money currency symbol<input type="text" id="scur" value="${esc(profile.currency||"৳")}" maxlength="4"></label>
+        <label>Money currency symbol<input type="text" id="scur" value="${esc(profile.currency||"$")}" maxlength="4"></label>
         <label>Hackatime ID or API key
           <input type="password" id="shack" value="${esc(profile.hackatime_key||"")}" placeholder="Paste ID or key (stays private)">
         </label>
@@ -584,7 +590,7 @@ function viewSettings(){
   </div>`;
 }
 window.saveSettings = async e => { e.preventDefault();
-  const patch={name:$("#sname").value.trim(),currency:$("#scur").value.trim()||"৳",hackatime_key:$("#shack").value.trim()};
+  const patch={name:$("#sname").value.trim(),currency:$("#scur").value.trim()||"$",hackatime_key:$("#shack").value.trim()};
   const {error}=await sb.from("profiles").update(patch).eq("id",user.id);
   if(error) return fail(error); Object.assign(profile,patch); toast("Settings saved");
   hacka=null; if(profile.hackatime_key) loadHackatime(); render(); };
