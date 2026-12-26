@@ -65,6 +65,78 @@ const paintEmailCounter = () => { const el = document.querySelector("#emailCount
 const sb = configured && window.supabase ? window.supabase.createClient(cfg.SUPABASE_URL, cfg.SUPABASE_ANON_KEY,
   { auth:{ storage:authStorage, persistSession:true, detectSessionInUrl:true } }) : null;
 
+/* ---------------- Google sign-in inside the APK ----------------
+   In the native app Google must return to the APP via a custom-scheme
+   deep link, not to the website. Supabase redirect allow-list must contain
+   com.tanzil.developerhub://auth/callback (Authentication -> URL Configuration).
+   The Android intent-filter for this scheme is injected at build time by
+   .github/workflows/build-apk.yml. On web, redirect stays origin+pathname. */
+const APP_DEEP_LINK = "com.tanzil.developerhub://auth/callback";
+const oauthRedirectTo = () => isNativeApp() ? APP_DEEP_LINK : location.origin + location.pathname;
+/* Email links (reset password) must open the real website from the app. */
+const webAppUrl = () => (/^https?:$/.test(location.protocol) && !isNativeApp())
+  ? location.origin + location.pathname : "https://devhub.seyam.me/";
+let lastDeepLink = "";
+async function handleDeepLink(url){
+  if(!url || !sb || url === lastDeepLink) return;
+  let parsed;
+  try { parsed = new URL(url); } catch(e){ return; }
+  if(parsed.protocol !== "com.tanzil.developerhub:") return;
+  lastDeepLink = url;
+  /* Cold-start launch URL can replay on later launches; never reuse tokens. */
+  try {
+    const seen = localStorage.getItem("devhub-deeplink-seen") || "";
+    const fingerprint = url.slice(0, 220);
+    if(seen === fingerprint) return;
+    localStorage.setItem("devhub-deeplink-seen", fingerprint);
+  } catch(e){}
+  const hash = new URLSearchParams((parsed.hash || "").replace(/^#/, ""));
+  const query = parsed.searchParams;
+  const get = k => hash.get(k) || query.get(k);
+  const closeBrowser = () => { try {
+    const B = window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.Browser;
+    if(B && B.close) B.close();
+  } catch(e){} };
+  const errMsg = get("error_description") || get("error");
+  if(errMsg){
+    closeBrowser();
+    renderAuth(decodeURIComponent(String(errMsg).replace(/\+/g, " ")));
+    return;
+  }
+  try {
+    let session = null;
+    const code = get("code");
+    const accessToken = get("access_token"), refreshToken = get("refresh_token");
+    if(code){
+      const { data, error } = await sb.auth.exchangeCodeForSession(code);
+      if(error) throw error;
+      session = data.session;
+    } else if(accessToken && refreshToken){
+      const { data, error } = await sb.auth.setSession(
+        { access_token: accessToken, refresh_token: refreshToken });
+      if(error) throw error;
+      session = data.session;
+    } else return;
+    closeBrowser();
+    user = session ? session.user : user;
+    section = "dashboard";
+    toast("Signed in with Google \u2014 welcome!");
+    loadAll();
+  } catch(e){
+    closeBrowser();
+    renderAuth("Google sign-in did not finish. " + (e.message || "Please try again."));
+  }
+}
+function initDeepLinks(){
+  if(!isNativeApp()) return;
+  const plugins = (window.Capacitor && window.Capacitor.Plugins) || {};
+  const App = plugins.App;
+  if(!App || !App.addListener) return;
+  App.addListener("appUrlOpen", event => { if(event && event.url) handleDeepLink(event.url); });
+  if(App.getLaunchUrl)
+    App.getLaunchUrl().then(r => { if(r && r.url) handleDeepLink(r.url); }).catch(() => {});
+}
+
 let user = null, section = "dashboard", drawerOpen = false;
 let profile = { name:"", age:null, hackatime_key:"", currency:"$", water_goal_ml:2000 };
 let authTab = requestedTab === "signup" ? "signup" : "signin", lastSection = null, navThumbPos = null;
@@ -399,6 +471,7 @@ function initAnimations(switched){
 async function boot(){
   if(!navigator.onLine) setTimeout(()=>toast("You are offline. Changes may not save until you reconnect.", "info"), 600);
   if(!configured || !sb) return renderSetup();
+  initDeepLinks();
   sb.auth.onAuthStateChange((event, session)=>{
     user = session ? session.user : null;
     if(event === "PASSWORD_RECOVERY"){
@@ -646,16 +719,28 @@ function renderAuth(msg, ok, tab){
     if(!emailOk(email)) return setMsg("Type your email first, then tap Forgot password.");
     const done = beginBusy(e.currentTarget, "Sending…");
     try {
-      const { error } = await sb.auth.resetPasswordForEmail(email, { redirectTo: location.origin + location.pathname });
+      const { error } = await sb.auth.resetPasswordForEmail(email, { redirectTo: webAppUrl() });
       setMsg(error ? error.message : "Password reset email sent. Open the link in your inbox to set a new password.", !error);
     } finally { done(); } };
   $("#googleBtn").onclick = async e => {
     const done = beginBusy(e.currentTarget, "Opening Google…");
     try {
-      const { error } = await sb.auth.signInWithOAuth({ provider:"google",
-        options:{ redirectTo: location.origin + location.pathname } });
-      if(error) setMsg(error.message);
-    } finally { done(); } };
+      if(isNativeApp()){
+        /* Open Google in the system browser (Google blocks embedded
+           WebView sign-in); it returns via the app deep link above. */
+        const { data, error } = await sb.auth.signInWithOAuth({ provider:"google",
+          options:{ redirectTo: APP_DEEP_LINK, skipBrowserRedirect:true } });
+        if(error) return setMsg(error.message);
+        const Browser = window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.Browser;
+        if(data && data.url && Browser && Browser.open) await Browser.open({ url: data.url });
+        else if(data && data.url) window.open(data.url, "_system");
+      } else {
+        const { error } = await sb.auth.signInWithOAuth({ provider:"google",
+          options:{ redirectTo: oauthRedirectTo() } });
+        if(error) setMsg(error.message);
+      }
+    } catch(err){ setMsg(err.message || "Google sign-in could not open."); }
+    finally { done(); } };
   initTilt();
 }
 /* ---------------- reset password page ----------------
@@ -737,7 +822,7 @@ function renderReset(msg, ok){
     const done = beginBusy($("#resetResendBtn"), "SENDING…");
     try {
       const { error } = await sb.auth.resetPasswordForEmail(email,
-        { redirectTo: location.origin + location.pathname });
+        { redirectTo: webAppUrl() });
       setMsg(error ? error.message
         : "New reset link sent. Open the newest email in your inbox — older links stop working.", !error);
     } finally { done(); }
@@ -1738,7 +1823,7 @@ function resetGameState(){
 /* Memory */
 function gameMemory(){
   return `<p class="muted" style="text-align:center">Find all pairs · Moves: <b>${G.moves||0}</b>${scores.memory!==undefined?" · Best: "+scores.memory:""}</p>
-  <div class="board" style="grid-template-columns:repeat(4,52px)">${(G.cards||[]).map((c,i)=>
+  <div class="board" style="grid-template-columns:repeat(4,minmax(0,52px));width:min(100%,232px)">${(G.cards||[]).map((c,i)=>
     `<button class="cell ${c.done?"dark":""}" aria-label="Card ${i+1}${c.open||c.done?", "+c.ic:""}" onclick="flipCard(${i})">${c.open||c.done?c.ic:"?"}</button>`).join("")}</div>
   <div style="text-align:center"><button class="pill" onclick="openGame('memory')">New game</button></div>`;
 }
@@ -1759,8 +1844,8 @@ function tttWinner(b){ const L=[[0,1,2],[3,4,5],[6,7,8],[0,3,6],[1,4,7],[2,5,8],
 function gameTTT(){
   const w=tttWinner(G.board||[]);
   return `<p class="muted" style="text-align:center">${w?(w==="draw"?"Draw!":w==="X"?"You win! 🎉":"Computer wins"):"Your turn — you are X"}</p>
-  <div class="board" style="grid-template-columns:repeat(3,64px)">${(G.board||[]).map((c,i)=>
-    `<button class="cell" style="width:64px;height:64px;font-size:28px" aria-label="Cell ${i+1}${c?", "+c:""}" onclick="tttPlay(${i})">${c}</button>`).join("")}</div>
+  <div class="board" style="grid-template-columns:repeat(3,minmax(0,64px));width:min(100%,204px)">${(G.board||[]).map((c,i)=>
+    `<button class="cell" style="width:100%;height:auto;aspect-ratio:1;font-size:28px" aria-label="Cell ${i+1}${c?", "+c:""}" onclick="tttPlay(${i})">${c}</button>`).join("")}</div>
   <div style="text-align:center"><button class="pill" onclick="openGame('tictactoe')">New game</button></div>`;
 }
 window.tttPlay = i => { if(G.board[i]||tttWinner(G.board)) return;
@@ -1825,8 +1910,8 @@ function addTile(){ const empty=G.grid.map((v,i)=>v?null:i).filter(i=>i!==null);
 function game2048(){
   const colors={0:"#f1efe9",2:"#ede9fe",4:"#ddd6fe",8:"#c4b5fd",16:"#a78bfa",32:"#8b5cf6",64:"#7c3aed",128:"#6d28d9",256:"#5b21b6",512:"#4c1d95",1024:"#111",2048:"#111"};
   return `<p class="muted" style="text-align:center">Score: <b>${G.score||0}</b>${scores["2048"]!==undefined?" · Best: "+scores["2048"]:""} · Arrow keys or buttons</p>
-  <div class="board" style="grid-template-columns:repeat(4,64px)">${(G.grid||[]).map(v=>
-    `<div class="cell" style="width:64px;height:64px;background:${colors[v]||"#111"};color:${v>=32?"#fff":"#141414"};font-size:${v>=1000?17:22}px">${v||""}</div>`).join("")}</div>
+  <div class="board" style="grid-template-columns:repeat(4,minmax(0,64px));width:min(100%,277px)">${(G.grid||[]).map(v=>
+    `<div class="cell" style="width:100%;height:auto;aspect-ratio:1;background:${colors[v]||"#111"};color:${v>=32?"#fff":"#141414"};font-size:${v>=1000?17:22}px">${v||""}</div>`).join("")}</div>
   <div style="text-align:center;display:flex;gap:8px;justify-content:center;flex-wrap:wrap">
     <button class="pill" onclick="openGame('2048')">New game</button>
     ${[["⬆","up"],["⬅","left"],["⬇","down"],["➡","right"]].map(([a,d])=>
@@ -1854,10 +1939,10 @@ function mineCount(i){ const r=Math.floor(i/9),c=i%9; let n=0;
     if(rr>=0&&rr<9&&cc>=0&&cc<9&&G.mines.has(rr*9+cc)) n++; } return n; }
 function gameMines(){
   return `<p class="muted" style="text-align:center">${G.over?(G.won?"You win! 🎉":"Boom! Game over"):"Tap to open · Long-press / right-click to flag 🚩"}</p>
-  <div class="board" style="grid-template-columns:repeat(9,38px);gap:4px">${Array.from({length:81},(_,i)=>{
+  <div class="board" style="grid-template-columns:repeat(9,minmax(0,38px));gap:4px;width:min(100%,374px)">${Array.from({length:81},(_,i)=>{
     const open=G.open&&G.open.has(i), flag=G.flags&&G.flags.has(i);
     const label=open?(G.mines.has(i)?"💣":(mineCount(i)||"")):(flag?"🚩":"");
-    return `<button class="cell" style="width:38px;height:38px;font-size:15px;border-radius:9px;${open?"background:#fff;border:1px solid var(--line)":""}"
+    return `<button class="cell" style="width:100%;height:auto;aspect-ratio:1;font-size:15px;border-radius:9px;${open?"background:#fff;border:1px solid var(--line)":""}"
       aria-label="Cell ${i+1}${open?", open"+(label?" "+label:""):(flag?", flagged":"")}"
       onclick="mineOpen(${i})" oncontextmenu="event.preventDefault();mineFlag(${i})">${label}</button>`;}).join("")}</div>
   <div style="text-align:center"><button class="pill" onclick="openGame('mines')">New game</button></div>`;
