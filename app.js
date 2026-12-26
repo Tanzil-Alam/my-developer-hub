@@ -1575,6 +1575,13 @@ window.addWater = async (ml,btn) => { const t=fitOn(todayStr());
   try { if(await saveFitness({water_ml:Math.max(0,t.water_ml+ml)})) render(); }
   finally { done(); } };
 window.toggleExercise = async btn => { const t=fitOn(todayStr());
+  if(!t.exercise){
+    const m = Math.max(0, Number((document.querySelector("#exmin")||{}).value)||0);
+    if(m <= 0){ toast("Add exercise minutes first — the graph is made from time.", "error");
+      const el = document.querySelector("#exmin"); if(el){ el.focus(); el.select(); } return; }
+    const done0=beginBusy(btn,"Saving…");
+    try { if(await saveFitness({exercise:true, exercise_minutes:m})) { toast("Exercise saved"); render(); } }
+    finally { done0(); } return; }
   if(t.exercise && !await confirmDialog({ title:"Undo today's exercise?",
     message:"Logged minutes for today will be removed.",
     confirmText:"Undo exercise", danger:true })) return;
@@ -1585,7 +1592,8 @@ window.saveMinutes = async e => { e.preventDefault();
   const m=Math.max(0,Number($("#exmin").value)||0);
   const done=beginBusy(e.submitter,"Saving…");
   try {
-    if(await saveFitness({exercise_minutes:m, exercise:m>0||fitOn(todayStr()).exercise})) { toast("Saved"); render(); }
+    if(m<=0){ toast("Add minutes — exercise without time is not saved.", "error"); return; }
+    if(await saveFitness({exercise_minutes:m, exercise:true})) { toast("Saved"); render(); }
   } finally { done(); } };
 window.saveGoal = async e => { e.preventDefault();
   const g=Math.max(100,Number($("#goal").value)||2000);
