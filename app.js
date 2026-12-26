@@ -1512,6 +1512,9 @@ function viewFitness(){
   const monthPrefix=todayStr().slice(0,7);
   const monthCount=fitness.filter(f=>f.exercise&&f.log_date.startsWith(monthPrefix)).length;
   const totalCount=fitness.filter(f=>f.exercise).length;
+  const yearPrefix=todayStr().slice(0,4);
+  const yearMinutes=fitness.filter(f=>f.log_date.startsWith(yearPrefix)).reduce((sum,f)=>sum+(f.exercise_minutes||0),0);
+  const yearHours=(yearMinutes/60).toFixed(1).replace(/\.0$/,"");
   return titleRow("Fitness", `<span class="pill light">${weekCount} / 7 days</span>`) +
   (fitness.length ? "" : emptyState("fitness","No fitness logged yet",
     "Tap “I did exercise today” or add a glass of water below to start your streak.")) + `
@@ -1540,6 +1543,7 @@ function viewFitness(){
         <div><div class="muted">This week</div><div class="n">${weekCount} times</div></div>
         <div><div class="muted">This month</div><div class="n">${monthCount} times</div></div>
         <div><div class="muted">Total · streak</div><div class="n">${totalCount} · 🔥${streak()}</div></div>
+        <div><div class="muted">Workout this year</div><div class="n">${yearHours} hours</div></div>
       </div>
     </div>
     <div>
