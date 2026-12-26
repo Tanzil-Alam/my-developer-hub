@@ -1,0 +1,1 @@
+{"dependencies":{"@capacitor/android":"^6.2.0","@capacitor/core":"^6.2.0"},"description":"My Developer Hub - dashboard, bank, parts, projects, fitness and mind games","devDependencies":{"@capacitor/cli":"^6.2.0"},"name":"my-developer-hub","private":true,"scripts":{"open-android":"npx cap open android","sync":"npx cap sync android"},"version":"1.0.0"}
