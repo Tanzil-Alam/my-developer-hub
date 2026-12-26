@@ -47,6 +47,15 @@ const RESEND_COOLDOWN_MS = 60000;
 const resendCooldownUntil = () => { try { return Number(localStorage.getItem("devhub-resend-until")) || 0; } catch(e){ return 0; } };
 const startResendCooldown = () => { try { localStorage.setItem("devhub-resend-until", String(Date.now() + RESEND_COOLDOWN_MS)); } catch(e){} };
 let resendTimer = null;
+/* Email rate counter: Supabase built-in email allows only a few per hour.
+   Track sends from this device so the limit is visible, not a surprise. */
+const emailSends = () => { try { return (JSON.parse(localStorage.getItem("devhub-email-sends")||"[]")).filter(t => Date.now()-t < 3600000); } catch(e){ return []; } };
+const recordEmailSend = () => { try { const a = emailSends(); a.push(Date.now()); localStorage.setItem("devhub-email-sends", JSON.stringify(a)); } catch(e){} paintEmailCounter(); };
+const paintEmailCounter = () => { const el = document.querySelector("#emailCounter"); if(!el) return;
+  const a = emailSends(); const n = a.length;
+  const next = a.length ? Math.max(0, Math.ceil((a[0]+3600000-Date.now())/60000)) : 0;
+  el.textContent = n >= 4 ? `✉ Emails this hour: ${n} — limit reached, try again in ~${next} min`
+    : `✉ Emails sent this hour: ${n} / 4`; };
 const sb = configured && window.supabase ? window.supabase.createClient(cfg.SUPABASE_URL, cfg.SUPABASE_ANON_KEY,
   { auth:{ storage:authStorage, persistSession:true, detectSessionInUrl:true } }) : null;
 
@@ -519,6 +528,7 @@ function renderAuth(msg, ok, tab){
           ${field("lock", `<input type="password" id="suPassword" autocomplete="new-password" placeholder="Password (at least 6 characters)" aria-label="Password">`, "suPassword")}
           ${field("lock", `<input type="password" id="suConfirm" autocomplete="new-password" placeholder="Confirm password" aria-label="Confirm password">`, "suConfirm")}
           <button class="auth-btn" type="submit">CREATE ACCOUNT</button>
+          <p id="emailCounter" style="text-align:center;font-size:12px;color:#8a857d;margin:2px 0 0"></p>
         </form>
       </div></div>
       <div class="auth-divider"><span>or</span></div>
@@ -596,7 +606,7 @@ function renderAuth(msg, ok, tab){
       const { data, error } = await sb.auth.signUp({ email, password,
         options:{ emailRedirectTo: confirmPageUrl(), data:{ name, age } } });
       if(error) return setMsg(error.message);
-      if(!data.session){ pendingEmail = email; startResendCooldown();
+      if(!data.session){ pendingEmail = email; startResendCooldown(); recordEmailSend();
         renderAuth("Account created! Check your email and tap the confirmation link. It may take a minute \u2014 check spam too. You only confirm once; after that, just sign in here.", true, "signin"); }
     } finally { done(); } };
   const paintResend = () => {
@@ -605,7 +615,7 @@ function renderAuth(msg, ok, tab){
     if(left > 0){ btn.disabled = true; btn.textContent = `✉ Resend email in ${left}s`; }
     else { btn.disabled = false; btn.textContent = "✉ Resend confirmation email";
       clearInterval(resendTimer); resendTimer = null; } };
-  paintResend();
+  paintResend(); paintEmailCounter();
   if(resendCooldownUntil() > Date.now()) resendTimer = setInterval(paintResend, 500);
   $("#resend").onclick = async e => {
     const email = $("#siEmail").value.trim();
@@ -616,7 +626,7 @@ function renderAuth(msg, ok, tab){
     try {
       const { error } = await sb.auth.resend({ type:"signup", email, options:{ emailRedirectTo: confirmPageUrl() } });
       pendingEmail = email;
-      startResendCooldown(); // one per minute, even if Supabase rate-limits us
+      startResendCooldown(); recordEmailSend(); // one per minute, even if Supabase rate-limits us
       setMsg(error
         ? (/rate|limit|seconds/i.test(error.message)
             ? "Too many emails for now \u2014 Supabase allows one per minute. Wait for the countdown, check spam, then try again."
