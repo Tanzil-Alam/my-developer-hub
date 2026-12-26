@@ -59,6 +59,7 @@ function renderAuth(msg, ok){
       <button class="pill" type="submit" style="justify-content:center">Log in</button>
       <button class="pill light" type="button" id="signup" style="justify-content:center">Create account</button>
       <button class="pill light" type="button" id="resend" style="justify-content:center">Resend confirmation email</button>
+      <button class="pill light" type="button" id="forgot" style="justify-content:center">Forgot password?</button>
     </form>
     <p class="muted" style="text-align:center;margin-top:16px">By using My Developer Hub you agree to our
       <a href="terms.html">Terms &amp; Conditions</a> and <a href="privacy.html">Privacy Policy</a>.</p>
@@ -76,6 +77,22 @@ function renderAuth(msg, ok){
     if(!email) return renderAuth("Type your email first, then tap resend.");
     const { error } = await sb.auth.resend({ type:"signup", email, options:{ emailRedirectTo: location.origin + location.pathname } });
     renderAuth(error ? error.message : "Confirmation email sent again. Check your inbox and spam.", !error); };
+  $("#forgot").onclick = async () => {
+    const email = $("#email").value.trim();
+    if(!email) return renderAuth("Type your email first, then tap Forgot password.");
+    const { error } = await sb.auth.resetPasswordForEmail(email, { redirectTo: location.origin + location.pathname });
+    renderAuth(error ? error.message : "Password reset email sent. Open the link in your inbox to set a new password.", !error); };
+}
+/* password recovery: user arrives from reset email link */
+if (location.hash.includes("type=recovery")) {
+  setTimeout(async () => {
+    const np = prompt("Set your new password (at least 6 characters):");
+    if (np && np.length >= 6) {
+      const { error } = await sb.auth.updateUser({ password: np });
+      alert(error ? error.message : "Password updated. You are logged in.");
+      history.replaceState(null, "", location.pathname);
+    }
+  }, 800);
 }
 
 /* ---------------- data ---------------- */
