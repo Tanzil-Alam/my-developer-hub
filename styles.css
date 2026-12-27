@@ -2330,3 +2330,22 @@ html{scrollbar-width:thin;scrollbar-color:var(--scroll-color)}
 @media(max-width:900px){
   [data-map-card="hackatime"] .chart{height:72px;padding-top:10px}
 }
+
+/* Dashboard/other pages: both sides equal total height, bottoms aligned,
+   natural card heights (extra space = gap between sections, not tall cards).
+   No version change. */
+@media(min-width:901px){
+  .dash-grid,.bank-grid{align-items:stretch!important}
+  .dash-col,.bank-col{display:flex;flex-direction:column;height:100%!important;min-width:0}
+  /* push 2nd section (Hackatime left / Fitness right) to column bottom */
+  .dash-col>.panel-h:nth-child(3){margin-top:auto!important;padding-top:20px}
+  .dash-col .map-card{flex:none!important;height:auto!important}
+  /* Savings: chart card sits at left column bottom, form fills right */
+  .bank-col>.card:last-child{margin-top:auto}
+  .bank-grid>.bank-col:last-child{height:100%!important}
+  /* Settings: paired cards in a row share row height, natural content */
+  .settings-grid{align-items:stretch!important}
+  .settings-grid>.card{height:auto!important}
+  .overview-grid{align-items:stretch!important}
+  .overview-grid .hero-dark{height:100%!important}
+}
