@@ -2294,3 +2294,26 @@ html{scrollbar-width:thin;scrollbar-color:var(--scroll-color)}
 .heatmap-scroll{scroll-behavior:auto}
 /* side padding lets Jan/Dec/March truly center in the viewport */
 .hm-year-scroll{padding-left:calc(50% - 40px);padding-right:calc(50% - 40px)}
+
+/* v2.2.2 heatmaps: whole year fits in one view, NO scroll.
+   Cells scale fluidly to card width (53-54 week columns). */
+.hm-fit{width:100%;max-width:100%;overflow:hidden;padding:4px 0 2px}
+.hm-year{--weeks:53;width:100%;max-width:100%}
+.hm-year .hm-months{display:grid;grid-template-columns:repeat(var(--weeks),minmax(0,1fr));
+  gap:clamp(1px,.35vw,3px);height:auto;margin-bottom:4px;
+  font-size:clamp(7px,1.6vw,10px);line-height:1.2}
+.hm-year .hm-months span{white-space:nowrap;overflow:visible;min-width:0}
+.hm-year-grid{display:grid;width:100%;max-width:100%;
+  grid-template-rows:repeat(7,auto);grid-auto-flow:column;
+  grid-auto-columns:minmax(0,1fr);gap:clamp(1px,.35vw,3px)}
+.hm-year-grid .hm-cell{width:100%;height:auto;min-width:0;aspect-ratio:1;
+  border-radius:clamp(1px,.4vw,3px)}
+.hm-year-grid .hm-cell.hm-today{outline:1.5px solid var(--accent);outline-offset:0}
+/* Hackatime 28 days: fits too, cells capped so they stay readable squares */
+.hm-fit-28 .heatmap{display:grid;width:min(100%,190px);
+  grid-template-rows:repeat(7,auto);grid-auto-flow:column;
+  grid-auto-columns:minmax(0,1fr);gap:clamp(2px,.5vw,3px)}
+.hm-fit-28 .hm-cell{width:100%;height:auto;min-width:0;aspect-ratio:1;border-radius:3px}
+.hm-fit-28 .hm-cell.hm-today{outline:1.5px solid var(--accent);outline-offset:0}
+/* legend swatches keep fixed size (not fluid) */
+.hm-legend .hm-cell{width:var(--hm);height:var(--hm);flex:0 0 auto}
