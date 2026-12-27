@@ -1459,18 +1459,12 @@ function hackatimeMap(){
       <button class="pill" style="margin-top:14px" onclick="loadHackatime(this,true)">Refresh</button>${codingGoalStrip()}`;
   const weekSec = num(hacka.weekSec) ||
     hacka.days.slice(-7).reduce((a,d)=>a+num(d.sec),0);
-  const max = Math.max(...hacka.days.map(d=>num(d.sec)), 1);
-  const cells = hacka.days.map(d=>({date:d.date,
-    level: num(d.sec)===0?0:Math.min(4, 1+Math.floor(num(d.sec)/max*3.99)),
-    tip: relDateLabel(d.date)+" · "+hrs(d.sec)+" coded"}));
   const langs = (hacka.langs||[]).length
     ? `<div class="lang-row">${hacka.langs.map(l=>`<span class="lang-chip">${esc(l.name)} · ${hrs(l.sec)}</span>`).join("")}</div>` : "";
   return `<div class="map-head"><div class="big">${hrs(hacka.todaySec)} <small>coded today</small></div>
       <span class="streak-chip">${icon("clock")} ${hrs(weekSec)} this week</span></div>
     ${barChart(hacka.days.slice(-7).map(d=>({label:/^\d{4}-\d{2}-\d{2}$/.test(String(d.date||"")) ? new Date(d.date+"T12:00:00").toLocaleDateString(undefined,{weekday:"narrow"}) : "·",
       value:num(d.sec), tip:relDateLabel(d.date)+" · "+hrs(d.sec)})), "hacka-chart")}
-    <div class="hm-fit hm-fit-28" aria-label="Hackatime coding, last 28 days" style="margin-top:14px">${heatmapCells(cells,"hk")}</div>
-    <div class="hm-legend"><span>Last 28 days</span><span style="margin-left:auto">Less</span>${[0,1,2,3,4].map(l=>`<span class="hm-cell lv${l}"></span>`).join("")}<span>More</span></div>
     ${langs}${codingGoalStrip()}`;
 }
 function fitnessMap(){
