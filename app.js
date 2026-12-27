@@ -1,6 +1,6 @@
 "use strict";
 /* My Developer Hub — vanilla JS + Supabase */
-const APP_VERSION = "2.1.3";
+const APP_VERSION = "2.2.0";
 const $ = (s, el) => (el || document).querySelector(s);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const cfg = window.APP_CONFIG || {};
@@ -145,6 +145,78 @@ const mapsUpdatedLabel = () => { const at = mapsUpdatedAt(); if(!at) return "";
   return "Updated " + String(d.getHours()).padStart(2,"0") + ":" +
     String(d.getMinutes()).padStart(2,"0"); };
 let bankQuery = "", partsQuery = "";
+/* ---- performance/state (v2.2.0): instant tab swaps, no reloads ----
+   Data lives in memory + a local snapshot (stale-while-revalidate).
+   Section switches render from memory only; loadAll runs once at boot
+   (deduped) and in background, never with a skeleton after first load.
+   Typed form values survive every render and tab swap. */
+let dataLoaded = false, loadAllPromise = null, bootedUserId = null;
+const formState = new Map();       // key -> {value, checked}
+const sectionScroll = new Map();   // section -> scrollY
+const fieldKey = el => el.id ? "id:"+el.id : el.name ? "name:"+el.name : "";
+function captureFormState(){
+  document.querySelectorAll("#app input,#app textarea,#app select").forEach(el=>{
+    const k=fieldKey(el); if(!k || el.type==="file" || el.type==="password") return;
+    formState.set(k,{value:el.value,checked:el.checked});
+  });
+  const a=document.activeElement;
+  captureFormState.focus = (a && a.closest && a.closest("#app") && fieldKey(a))
+    ? {key:fieldKey(a), start:a.selectionStart, end:a.selectionEnd, section} : null;
+}
+function restoreFormState(sameSection){
+  document.querySelectorAll("#app input,#app textarea,#app select").forEach(el=>{
+    const k=fieldKey(el); if(!k || el.type==="file") return;
+    const saved=formState.get(k); if(!saved) return;
+    if(el.type==="checkbox"||el.type==="radio") el.checked=!!saved.checked;
+    else if(el.value!==saved.value) el.value=saved.value;
+  });
+  const f=captureFormState.focus;
+  if(sameSection && f && f.section===section){
+    const el=document.querySelector("#app #"+CSS.escape(f.key.slice(3)));
+    if(el && document.activeElement!==el){ el.focus({preventScroll:true});
+      try{ if(f.start!=null) el.setSelectionRange(f.start,f.end); }catch(e){} }
+  }
+}
+document.addEventListener("input",e=>{ const el=e.target;
+  if(el && el.closest && el.closest("#app")) captureFormState(); },true);
+document.addEventListener("change",e=>{ const el=e.target;
+  if(el && el.closest && el.closest("#app")) captureFormState(); },true);
+const clearFormFields = ids => ids.forEach(id=>formState.delete("id:"+id));
+const inputsDirtyOrFocused = () => {
+  const a=document.activeElement;
+  if(a && /INPUT|TEXTAREA|SELECT/.test(a.tagName||"") && a.closest && a.closest("#app")) return true;
+  return [...formState.values()].some(v=>v.value && String(v.value).trim());
+};
+/* local snapshot: render instantly on next visit, refresh in background.
+   Never stores hackatime_key or tokens. */
+const snapshotKey = () => "devhub-snap-" + (user ? user.id : "anon");
+function saveSnapshot(){
+  if(!user || profile.banned) return;
+  try{ const {hackatime_key, ...safeProfile} = profile;
+    localStorage.setItem(snapshotKey(), JSON.stringify({at:Date.now(),
+      profile:safeProfile,bank,parts,projects,projectParts,fitness})); }catch(e){}
+}
+function hydrateSnapshot(){
+  try{ const c=JSON.parse(localStorage.getItem(snapshotKey())||"null");
+    if(!c) return false;
+    profile=Object.assign(profile,c.profile||{});
+    bank=c.bank||[]; parts=c.parts||[]; projects=c.projects||[];
+    projectParts=c.projectParts||[]; fitness=c.fitness||[];
+    dataLoaded=true; return true; }catch(e){ return false; }
+}
+/* Update only a dashboard map card in place (auto-refresh path):
+   never touches inputs elsewhere on the page. */
+function updateMapCard(kind){
+  if(section!=="dashboard") return false;
+  const el=document.querySelector('[data-map-card="'+kind+'"]');
+  if(!el) return false;
+  captureFormState();
+  el.innerHTML = kind==="github" ? githubMap() : hackatimeMap();
+  restoreFormState(true); scrollHeatmapsToCurrent();
+  const u=document.querySelector(".maps-updated");
+  if(u) u.textContent=mapsUpdatedLabel();
+  return true;
+}
 let openProjectId = null; // project detail view (parts show only inside)
 
 const SECTIONS = [["dashboard","Dashboard"],["bank","Savings"],["parts","Parts"],
@@ -559,13 +631,17 @@ async function boot(){
   if(!configured || !sb) return renderSetup();
   initDeepLinks();
   sb.auth.onAuthStateChange((event, session)=>{
-    user = session ? session.user : null;
-    if(user) loadAll();
-    else { stopMapsAutoRefresh(); renderAuth(); }
+    const next = session ? session.user : null;
+    if(next && bootedUserId===next.id && dataLoaded){ user=next; return; } // token refresh etc: no reload
+    user = next;
+    if(user){ bootedUserId=user.id; if(hydrateSnapshot()) render(); loadAll(); }
+    else { bootedUserId=null; dataLoaded=false; stopMapsAutoRefresh(); renderAuth(); }
   });
   const { data } = await sb.auth.getSession();
   user = data.session ? data.session.user : null;
-  if(user) loadAll(); else renderAuth();
+  if(user){ if(bootedUserId!==user.id){ bootedUserId=user.id;
+      if(hydrateSnapshot()) render(); loadAll(); } }
+  else renderAuth();
 }
 function renderSetup(){
   document.title = "My Developer Hub";
@@ -704,7 +780,12 @@ function startBanWatch(){
   window.addEventListener("focus",()=>{ if(user) checkBanned(); });
 }
 async function loadAll(){
-  $("#app").innerHTML = `<div class="wrap" id="main" tabindex="-1" aria-busy="true" aria-label="Loading your hub">
+  if(loadAllPromise) return loadAllPromise; // dedupe boot/auth double-fire
+  loadAllPromise = loadAllInner().finally(()=>{ loadAllPromise=null; });
+  return loadAllPromise;
+}
+async function loadAllInner(){
+  if(!dataLoaded) $("#app").innerHTML = `<div class="wrap" id="main" tabindex="-1" aria-busy="true" aria-label="Loading your hub">
     <div class="skel" style="height:46px;width:min(340px,72%);margin:16px 0 24px"></div>
     <div class="grid2"><div class="skel" style="height:290px;border-radius:22px"></div>
     <div class="skel" style="height:290px;border-radius:22px"></div></div>
@@ -758,11 +839,12 @@ async function loadAll(){
   }catch(e){ console.error("profile setup failed", e); }
   startBanWatch();
   if(profile.banned === true){ renderBanned(); return; }
-  bank = Array.isArray(b.data) ? b.data : [];
-  parts = Array.isArray(pa.data) ? pa.data : [];
-  projects = Array.isArray(pr.data) ? pr.data : [];
-  projectParts = Array.isArray(pp.data) ? pp.data : [];
-  fitness = Array.isArray(f.data) ? f.data : [];
+  bank = Array.isArray(b.data) ? b.data : bank;
+  parts = Array.isArray(pa.data) ? pa.data : parts;
+  projects = Array.isArray(pr.data) ? pr.data : projects;
+  projectParts = Array.isArray(pp.data) ? pp.data : projectParts;
+  fitness = Array.isArray(f.data) ? f.data : fitness;
+  dataLoaded = true; saveSnapshot();
   try{ render(); }catch(e){
     console.error("render failed", e);
     $("#app").innerHTML=`<div class="center" id="main" tabindex="-1"><div class="auth-card">
@@ -856,7 +938,7 @@ async function loadHackatime(btn, force){
     try { const c = JSON.parse(localStorage.getItem(hackaCacheKey(key)) || "null");
       if(c && c.data && Array.isArray(c.data.days) && !c.data.error &&
          Date.now() - c.at < MAPS_TTL_MS){ hacka = c.data;
-        hackaUpdatedAt = c.at; if(section==="dashboard") render(); return; } } catch(e){}
+        hackaUpdatedAt = c.at; updateMapCard("hackatime"); return; } } catch(e){}
   }
   hackaLoading = (async () => {
   const done = beginBusy(btn, btn && btn.classList.contains("round") ? "" : "Loading…");
@@ -941,7 +1023,7 @@ async function loadHackatime(btn, force){
     hackaUpdatedAt = Date.now(); // don't hammer a failing key every tick
   }
   done();
-  if(section==="dashboard") render();
+  if(!updateMapCard("hackatime") && section==="dashboard" && !inputsDirtyOrFocused()) render();
   })();
   try { return await hackaLoading; } finally { hackaLoading = null; }
 }
@@ -956,7 +1038,7 @@ async function loadGitHub(force){
   if(!force){
     try { const c = JSON.parse(localStorage.getItem(cacheKey) || "null");
       if(c && c.data && Array.isArray(c.data.days) && Date.now() - c.at < GH_TTL_MS){ gh = c.data;
-        ghUpdatedAt = c.at; if(section==="dashboard") render(); return; }
+        ghUpdatedAt = c.at; updateMapCard("github"); return; }
     } catch(e){}
   }
   ghLoading = (async () => {
@@ -982,7 +1064,7 @@ async function loadGitHub(force){
     try { localStorage.setItem(cacheKey, JSON.stringify({at:ghUpdatedAt, data:gh})); } catch(e){}
   } catch(e){ gh = { error:true, days:[], user:name }; }
   done();
-  if(section==="dashboard") render();
+  if(!updateMapCard("github") && section==="dashboard" && !inputsDirtyOrFocused()) render();
   })();
   try { return await ghLoading; } finally { ghLoading = null; }
 }
@@ -1156,6 +1238,8 @@ function dashboardHero(ongoing){
    taking the whole hub down. */
 function render(){
   if(profile.banned === true){ renderBanned(); return; }
+  captureFormState();
+  const prevSection = lastSection;
   if(!SECTIONS.some(([id])=>id===section)) section = "dashboard";
   const navBtns = SECTIONS.map(([id,label]) =>
     `<button class="${section===id?"active":""}" data-nav="${id}" onclick="go('${id}')"
@@ -1200,12 +1284,18 @@ function render(){
       `<button class="${section===id?"active":""}" onclick="go('${id}')"
         ${section===id?'aria-current="page"':""} aria-label="${label}">${icon(id)}<span>${id==="dashboard"?"Home":id==="projects"?"Projects":label}</span></button>`).join("")}</nav>`;
   lastSection = section;
+  restoreFormState(prevSection===section);
   try { applyTheme(currentTheme(), false); } catch(e){ console.error(e); }
   positionNavThumb(); initTilt(); initAnimations(switched); wirePartImagePicker(); scrollHeatmapsToCurrent();
+  saveSnapshot();
 }
-window.go = id => { section=id; drawerOpen=false; openProjectId=null; render();
-  if(id === "dashboard" && user && mapsStale()) refreshMapsNow(true);
-  window.scrollTo({ top:0, behavior: reducedMotion() ? "auto" : "smooth" }); };
+window.go = id => {
+  if(id===section && !drawerOpen){ window.scrollTo({top:0,behavior:reducedMotion()?"auto":"smooth"}); return; }
+  captureFormState(); sectionScroll.set(section, window.scrollY);
+  section=id; drawerOpen=false; openProjectId=null;
+  render(); // instant from memory: no fetch, no skeleton, inputs preserved
+  window.scrollTo({ top: sectionScroll.get(id)||0, behavior:"auto" });
+  if(id === "dashboard" && user && mapsStale()) refreshMapsNow(true); };
 window.toggleDrawer = open => {
   if(!open && drawerOpen){
     const d = document.querySelector(".drawer");
@@ -1471,7 +1561,7 @@ window.addExerciseTime = async e => { e.preventDefault();
   const t = fitOn(todayStr());
   const done = beginBusy(e.submitter, "Saving...");
   try { if(await saveFitness({exercise:true, exercise_minutes:num(t.exercise_minutes)+m})){
-    toast("Exercise time added"); render(); } }
+    clearFormFields(["exQuick"]); toast("Exercise time added"); render(); } }
   finally { done(); } };
 window.addWaterQuick = async (ml, btn) => { const t = fitOn(todayStr());
   const done = beginBusy(btn, "Saving...");
@@ -1485,9 +1575,9 @@ function viewDashboard(){
   <div class="grid2 dash-grid">
     <div class="dash-col">
       <div class="panel-h"><h3>GitHub map</h3><span class="muted">Contributions</span></div>
-      <div class="card map-card">${githubMap()}</div>
+      <div class="card map-card" data-map-card="github">${githubMap()}</div>
       <div class="panel-h" style="margin-top:20px"><h3>Hackatime map</h3><span class="muted">Coding time</span></div>
-      <div class="card map-card">${hackatimeMap()}</div>
+      <div class="card map-card" data-map-card="hackatime">${hackatimeMap()}</div>
     </div>
     <div class="dash-col">
       <div class="panel-h"><h3>Overview</h3><span class="muted">Developer hub</span></div>
@@ -1500,7 +1590,7 @@ function viewDashboard(){
       </div>
       <p class="muted" style="margin-top:14px">Parts value ${fmt(partsValue())} · ${stockParts().filter(p=>num(p.quantity)===0).length} out of stock</p>
       <div class="panel-h" style="margin-top:20px"><h3>Fitness map</h3><span class="muted">Exercise time</span></div>
-      <div class="card map-card">${fitnessMap()}</div>
+      <div class="card map-card" data-map-card="fitness">${fitnessMap()}</div>
     </div>
   </div>`;
 }
@@ -1578,7 +1668,7 @@ window.addTxn = async e => {
     const { data, error } = await sb.from("bank_transactions")
       .insert({amount:dir*amt, note:$("#note").value.trim(), txn_date:$("#bdate").value||todayStr()}).select().single();
     if(error) return fail(error);
-    bank.unshift(data); bank.sort((a,b)=>b.txn_date.localeCompare(a.txn_date)); toast("Saved"); render();
+    bank.unshift(data); bank.sort((a,b)=>b.txn_date.localeCompare(a.txn_date)); clearFormFields(["amt","note"]); toast("Saved"); render();
   } finally { done(); }
 };
 window.editTxn = async (id, btn) => {
@@ -1747,7 +1837,7 @@ window.addPart = async e => {
       price:Math.max(0,Number($("#pprice").value)||0),
       image_url:imageUrl, needed:false}).select().single();
     if(error) return fail(error);
-    pendingPartImage = null;
+    pendingPartImage = null; clearFormFields(["pname","pqty","pprice"]);
     parts.unshift(data);
     toast(stored ? "Part added" : "Part added — photo saved in app (run storage SQL for cloud photos)");
     render();
@@ -1885,7 +1975,7 @@ window.addProject = async e => { e.preventDefault();
   const done=beginBusy(e.submitter,"Adding…");
   try {
     const {data,error}=await sb.from("projects").insert({name}).select().single();
-    if(error) return fail(error); projects.unshift(data); openProjectId=data.id; toast("Project added"); render();
+    if(error) return fail(error); projects.unshift(data); openProjectId=data.id; clearFormFields(["prname"]); toast("Project added"); render();
   } finally { done(); } };
 window.setProgress = async (id,v,el) => { const pr=projects.find(p=>p.id===id);
   if(el) el.disabled=true;
@@ -2040,7 +2130,8 @@ window.saveSettings = async e => { e.preventDefault();
 window.signOut = async btn => {
   const done=beginBusy(btn,"Signing out…");
   try { await sb.auth.signOut(); } finally { done(); }
-  bank=[]; parts=[]; projects=[]; projectParts=[]; fitness=[];
+  bank=[]; parts=[]; projects=[]; projectParts=[]; fitness=[]; formState.clear(); sectionScroll.clear(); dataLoaded=false; bootedUserId=null;
+  try{ localStorage.removeItem(snapshotKey()); }catch(e){}
   stopMapsAutoRefresh(); gh=null; hacka=null; ghUpdatedAt=0; hackaUpdatedAt=0;
   bankQuery=""; partsQuery=""; drawerOpen=false; section="dashboard";
   profile={ name:"", age:null, hackatime_key:"", currency:"$", water_goal_ml:2000, banned:false }; };
