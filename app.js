@@ -1,6 +1,6 @@
 "use strict";
 /* My Developer Hub — vanilla JS + Supabase */
-const APP_VERSION = "2.0.5";
+const APP_VERSION = "2.0.6";
 const $ = (s, el) => (el || document).querySelector(s);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const cfg = window.APP_CONFIG || {};
@@ -176,10 +176,13 @@ let authTab = requestedTab === "signup" ? "signup" : "signin", lastSection = nul
 let bank = [], parts = [], projects = [], projectParts = [], fitness = [];
 let gh = null; // {total, streak, days:[{date,count,level}]}
 let hacka = null; // {todaySec, days:[{date,sec}]}
-/* Maps auto-refresh: GitHub + Hackatime every 5 minutes while the
-   dashboard is open. Cache TTL is also 5 minutes (was GitHub 6h /
-   Hackatime 30m, which is why numbers looked frozen). */
+/* Maps auto-refresh while the dashboard is open: GitHub every
+   2 minutes, Hackatime every 5 minutes. The contributions API
+   itself caches upstream for a few minutes, so the number can
+   still lag github.com slightly; no-store + a timestamp param
+   stop the browser/CDN adding more lag on top. */
 const MAPS_TTL_MS = 5 * 60000;
+const GH_TTL_MS = 2 * 60000;
 let ghUpdatedAt = 0, hackaUpdatedAt = 0, mapsTimer = null;
 let ghLoading = null, hackaLoading = null, mapsListenersOn = false;
 const mapsUpdatedAt = () => Math.max(ghUpdatedAt, hackaUpdatedAt);
@@ -1108,21 +1111,22 @@ async function loadHackatime(btn, force){
 }
 
 /* GitHub contribution map: public data, no token.
-   Cached 5 minutes in localStorage; failure shows an honest empty state. */
+   Cached 2 minutes in localStorage; failure shows an honest empty state. */
 async function loadGitHub(force){
   const name = githubUsername(); if(!name) return;
   if(ghLoading) return ghLoading;
   const cacheKey = "devhub-gh-" + name.toLowerCase();
   if(!force){
     try { const c = JSON.parse(localStorage.getItem(cacheKey) || "null");
-      if(c && c.data && Array.isArray(c.data.days) && Date.now() - c.at < MAPS_TTL_MS){ gh = c.data;
+      if(c && c.data && Array.isArray(c.data.days) && Date.now() - c.at < GH_TTL_MS){ gh = c.data;
         ghUpdatedAt = c.at; if(section==="dashboard") render(); return; }
     } catch(e){}
   }
   ghLoading = (async () => {
   const done = beginBusy(null, "");
   try {
-    const cr = await fetch("https://github-contributions-api.jogruber.de/v4/" + encodeURIComponent(name) + "?y=last");
+    const cr = await fetch("https://github-contributions-api.jogruber.de/v4/" +
+      encodeURIComponent(name) + "?y=last&t=" + Date.now(), { cache: "no-store" });
     if(!cr.ok) throw new Error("GitHub " + cr.status);
     const cj = await cr.json();
     const days = (Array.isArray(cj.contributions) ? cj.contributions : []).map(d => ({date:d.date, count:num(d.count), level:num(d.level)}));
@@ -1143,13 +1147,17 @@ async function loadGitHub(force){
   try { return await ghLoading; } finally { ghLoading = null; }
 }
 
-/* ---- maps auto-refresh (5 min, dashboard only, paused when hidden) ---- */
+/* ---- maps auto-refresh (GitHub 2 min / Hackatime 5 min,
+   dashboard only, paused when hidden) ---- */
 function refreshMapsNow(force){
   if(!user || document.hidden) return;
   loadGitHub(force);
-  if(profile.hackatime_key) loadHackatime(null, force);
+  if(profile.hackatime_key &&
+     (force || Date.now() - hackaUpdatedAt >= MAPS_TTL_MS))
+    loadHackatime(null, force);
 }
-function mapsStale(){ return Date.now() - mapsUpdatedAt() >= MAPS_TTL_MS; }
+function mapsStale(){ return Date.now() - ghUpdatedAt >= GH_TTL_MS ||
+  (!!profile.hackatime_key && Date.now() - hackaUpdatedAt >= MAPS_TTL_MS); }
 function startMapsAutoRefresh(){
   if(!mapsListenersOn){
     mapsListenersOn = true;
@@ -1165,7 +1173,7 @@ function startMapsAutoRefresh(){
   mapsTimer = setInterval(() => {
     if(document.hidden || !user || section !== "dashboard") return;
     refreshMapsNow(true);
-  }, MAPS_TTL_MS);
+  }, GH_TTL_MS);
 }
 function stopMapsAutoRefresh(){
   if(mapsTimer){ clearInterval(mapsTimer); mapsTimer = null; }
