@@ -1,1 +1,5 @@
-{"appId":"com.tanzil.developerhub","appName":"My Developer Hub","webDir":"."}
+{
+  "appId": "com.tanzil.developerhub",
+  "appName": "My Developer Hub",
+  "webDir": "www"
+}

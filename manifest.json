@@ -1,7 +1,7 @@
 {
   "name": "My Developer Hub",
   "short_name": "DevHub",
-  "description": "GitHub and Hackatime maps, bank, parts and projects in one premium developer hub \u2014 with goals, CSV export and Ctrl+K search.",
+  "description": "GitHub and Hackatime maps, electronics savings, parts and projects in one premium developer hub \u2014 with goals, CSV export and Ctrl+K search.",
   "lang": "en",
   "dir": "ltr",
   "id": ".",
@@ -10,7 +10,7 @@
   "display": "standalone",
   "orientation": "any",
   "background_color": "#e9e7e2",
-  "theme_color": "#4c1d95",
+  "theme_color": "#0e2a1b",
   "categories": [
     "productivity",
     "utilities"
@@ -41,7 +41,7 @@
       "sizes": "1200x630",
       "type": "image/png",
       "form_factor": "wide",
-      "label": "My Developer Hub \u2014 GitHub and Hackatime maps, bank, parts and projects in one place."
+      "label": "My Developer Hub \u2014 GitHub and Hackatime maps, electronics savings, parts and projects in one place."
     }
   ],
   "shortcuts": [
@@ -59,9 +59,9 @@
       ]
     },
     {
-      "name": "Bank",
-      "short_name": "Bank",
-      "description": "Balance, deposits and money out",
+      "name": "Savings",
+      "short_name": "Savings",
+      "description": "Electronics savings balance, add savings and spend",
       "url": "./?section=bank",
       "icons": [
         {

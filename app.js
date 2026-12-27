@@ -149,7 +149,7 @@ let gh = null; // {total, streak, days:[{date,count,level}], repos:[...]}
 let hacka = null; // {todaySec, days:[{date,sec}]}
 let bankQuery = "", partsQuery = "";
 
-const SECTIONS = [["dashboard","Dashboard"],["bank","Bank"],["parts","Parts"],
+const SECTIONS = [["dashboard","Dashboard"],["bank","Savings"],["parts","Parts"],
   ["projects","Ongoing Projects"],["settings","Settings"]];
 const githubUsername = () => { try { const stored = localStorage.getItem("devhub-github");
   if(stored !== null) return stored.trim();
@@ -295,7 +295,7 @@ window.shareApp = async () => {
   const url = "https://devhub.seyam.me/";
   if(navigator.share){
     try { await navigator.share({ title:"My Developer Hub",
-      text:"GitHub and Hackatime maps, bank, parts and projects in one premium developer hub.", url }); return; }
+      text:"GitHub and Hackatime maps, electronics savings, parts and projects in one premium developer hub.", url }); return; }
     catch(e){ if(e && e.name === "AbortError") return; } }
   try { await navigator.clipboard.writeText(url); toast("Link copied — share it anywhere"); }
   catch(e){ const ta = document.createElement("textarea");
@@ -521,7 +521,7 @@ function initAnimations(switched){
     els.forEach((el,i)=>{ el.style.setProperty("--i", Math.min(i,11)); el.classList.add("stagger-in"); });
   }
   /* chart draw-in: on section switch, or when the data actually changed
-     (so typing in Bank search does not redraw the line every keystroke) */
+     (so typing in Savings search does not redraw the line every keystroke) */
   document.querySelectorAll("[data-anim]").forEach(el => {
     const key = el.dataset.anim, sig = el.dataset.sig || "";
     if(switched || animSigState[key] !== sig) el.classList.add("play");
@@ -700,7 +700,7 @@ function renderAuth(msg, ok, tab){
       <p class="muted auth-legal">By using My Developer Hub you agree to our
         <a href="terms.html">Terms &amp; Conditions</a> and <a href="privacy.html">Privacy Policy</a>.</p>
     </section>
-    ${authCloud(signup ? "Join the Hub!" : "Welcome Back!", "Your GitHub map, coding time, money bank, parts and projects — one developer hub, synced on web and phone.")}
+    ${authCloud(signup ? "Join the Hub!" : "Welcome Back!", "Your GitHub map, coding time, electronics savings, parts and projects — one developer hub, synced on web and phone.")}
   </div></div>`;
   const setMsg = (m, good) => { $("#authMsg").innerHTML =
     m ? `<div class="${good?"ok":"err"}" style="margin:12px 0">${esc(m)}</div>` : ""; };
@@ -1161,20 +1161,20 @@ function lowStockCard(){
   </button>`;
 }
 
-/* ---- savings goal (Bank) + coding goal (Hackatime map / Settings) ---- */
+/* ---- electronics savings goal (Savings) + coding goal (Hackatime map / Settings) ---- */
 function savingsGoalCard(){
   const goal = savingsGoal(), bal = balance();
   if(!goal) return `<div class="card goal-card">
-    <div class="panel-h"><h3>Savings goal</h3><span class="muted">On this device</span></div>
-    <p class="muted">Set a target amount and watch your balance grow towards it here.</p>
+    <div class="panel-h"><h3>Electronics savings goal</h3><span class="muted">On this device</span></div>
+    <p class="muted">Set a target for your next electronics part or build and watch your savings grow towards it.</p>
     <button class="pill purple" style="margin-top:14px" onclick="setSavingsGoal()">${icon("target")} Set a goal</button>
   </div>`;
   const pct = Math.max(0, Math.min(100, Math.round(bal / goal * 100)));
   const left = goal - bal, C = 2 * Math.PI * 34;
   return `<div class="card goal-card">
-    <div class="panel-h"><h3>Savings goal</h3><span class="muted">On this device</span></div>
+    <div class="panel-h"><h3>Electronics savings goal</h3><span class="muted">On this device</span></div>
     <div class="goal-flex">
-      <span class="goal-ring" role="img" aria-label="${pct}% of your savings goal reached">
+      <span class="goal-ring" role="img" aria-label="${pct}% of your electronics savings goal reached">
         <svg viewBox="0 0 84 84" aria-hidden="true">
           <circle class="goal-track" cx="42" cy="42" r="34"/>
           <circle class="goal-fill" cx="42" cy="42" r="34"
@@ -1184,7 +1184,7 @@ function savingsGoalCard(){
         <div class="goal-amounts">${fmt(bal)} <span class="muted">of ${fmt(goal)}</span></div>
         <p class="muted">${left > 0 ? fmt(left) + " to go. Keep going." : "Goal reached — nice work."}</p>
         <div class="bar purple" style="margin-top:10px" role="progressbar" aria-valuemin="0"
-          aria-valuemax="100" aria-valuenow="${pct}" aria-label="Savings goal progress">
+          aria-valuemax="100" aria-valuenow="${pct}" aria-label="Electronics savings goal progress">
           <i style="--p:${pct / 100}"></i></div>
         <button class="small-btn" style="margin-top:12px" onclick="setSavingsGoal()">Change goal</button>
       </div>
@@ -1193,8 +1193,8 @@ function savingsGoalCard(){
 }
 window.setSavingsGoal = async () => {
   await editDialog({
-    title:"Savings goal", hint:"Saved on this device only. Enter 0 to remove the goal.",
-    fields:[{ name:"goal", label:"Goal amount", value:savingsGoal() || "", type:"number",
+    title:"Electronics savings goal", hint:"For electronics parts and builds. Saved on this device only. Enter 0 to remove the goal.",
+    fields:[{ name:"goal", label:"Electronics goal amount", value:savingsGoal() || "", type:"number",
       step:"any", inputMode:"decimal", placeholder:"10000" }],
     validate:v => {
       const n = Number(v.goal);
@@ -1202,7 +1202,7 @@ window.setSavingsGoal = async () => {
         return { field:"goal", message:"Enter a goal amount, for example 10000, or 0 to remove it." };
       return null; },
     onSave:async v => { lsSetNum("devhub-savings-goal", Number(v.goal));
-      toast(Number(v.goal) > 0 ? "Savings goal saved" : "Savings goal removed");
+      toast(Number(v.goal) > 0 ? "Electronics savings goal saved" : "Electronics savings goal removed");
       render(); return true; }
   });
 };
@@ -1229,14 +1229,14 @@ function codingGoalStrip(){
 window.saveGoals = e => { e.preventDefault();
   const s = $("#goalSavings").value.trim(), c = $("#goalCoding").value.trim();
   const sn = s === "" ? 0 : Number(s), cn = c === "" ? 0 : Number(c);
-  if(!isFinite(sn) || sn < 0) return toast("Enter a savings goal amount, or leave it empty.", "error");
+  if(!isFinite(sn) || sn < 0) return toast("Enter an electronics savings goal amount, or leave it empty.", "error");
   if(!isFinite(cn) || cn < 0 || cn > 1440 || (cn > 0 && cn < 1))
     return toast("Daily coding goal must be between 1 and 1440 minutes, or empty.", "error");
   lsSetNum("devhub-savings-goal", sn);
   lsSetNum("devhub-coding-goal-min", Math.round(cn));
   toast("Goals saved on this device"); render(); };
 
-/* ---- CSV export (bank + parts) ---- */
+/* ---- CSV export (savings + parts) ---- */
 const csvCell = v => { let s = String(v ?? "");
   if(/^[=+\-@\t\r]/.test(s) && !/^-?\d+(\.\d+)?$/.test(s)) s = "'" + s;
   return /[",\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; };
@@ -1248,11 +1248,11 @@ function downloadCsv(filename, rows){
   setTimeout(() => URL.revokeObjectURL(a.href), 4000);
 }
 window.exportBankCsv = () => {
-  if(!bank.length) return toast("No transactions to export yet.", "info");
-  downloadCsv("developer-hub-bank-" + todayStr() + ".csv",
+  if(!bank.length) return toast("No savings entries to export yet.", "info");
+  downloadCsv("developer-hub-electronics-savings-" + todayStr() + ".csv",
     [["date","note","type","amount"]].concat(bank.map(t =>
-      [t.txn_date, t.note || "", num(t.amount) >= 0 ? "deposit" : "money out", num(t.amount)])));
-  toast("Bank CSV downloaded"); };
+      [t.txn_date, t.note || "", num(t.amount) >= 0 ? "add savings" : "spend", num(t.amount)])));
+  toast("Savings CSV downloaded"); };
 window.exportPartsCsv = () => {
   if(!parts.length) return toast("No parts to export yet.", "info");
   downloadCsv("developer-hub-parts-" + todayStr() + ".csv",
@@ -1269,7 +1269,7 @@ function paletteCommands(){
   cmds.push(
     { icon:"plus", label:"Add a part", hint:"Parts", keywords:"new part stock",
       run:() => goFocus("parts", "#pname") },
-    { icon:"wallet", label:"Add a transaction", hint:"Bank", keywords:"deposit money bank",
+    { icon:"wallet", label:"Add savings", hint:"Savings for electronics", keywords:"deposit money bank savings electronics spend",
       run:() => goFocus("bank", "#amt") },
     { icon:"plus", label:"Add a project", hint:"Ongoing Projects", keywords:"new project",
       run:() => goFocus("projects", "#prname") },
@@ -1277,7 +1277,7 @@ function paletteCommands(){
       keywords:"workout minutes fitness", run:() => goFocus("dashboard", "#exQuick") },
     { icon:"refresh", label:"Refresh maps", hint:"GitHub + Hackatime", keywords:"reload github hackatime",
       run:() => refreshMaps() },
-    { icon:"download", label:"Export bank CSV", hint:"Bank", keywords:"download spreadsheet",
+    { icon:"download", label:"Export savings CSV", hint:"Savings for electronics", keywords:"download spreadsheet bank savings",
       run:() => exportBankCsv() },
     { icon:"download", label:"Export parts CSV", hint:"Parts", keywords:"download spreadsheet",
       run:() => exportPartsCsv() },
@@ -1304,7 +1304,7 @@ function paletteSearch(q){
     run:() => go("projects") }));
   bank.filter(t => (t.note || "").toLowerCase().includes(q)).slice(0,5).forEach(t => out.push({
     icon:"bank", label:t.note,
-    hint:"Transaction · " + (num(t.amount) >= 0 ? "+" : "−") + fmt(Math.abs(num(t.amount))) +
+    hint:"Savings entry · " + (num(t.amount) >= 0 ? "+" : "−") + fmt(Math.abs(num(t.amount))) +
       " · " + relDateLabel(t.txn_date),
     run:() => { bankQuery = t.note; go("bank"); } }));
   return out.slice(0,14);
@@ -1317,7 +1317,7 @@ function ensureOverlays(){
     <div class="cmd-card" role="dialog" aria-modal="true" aria-label="Command palette">
       <div class="cmd-search">${icon("search")}
         <input id="cmdInput" type="text" autocomplete="off" spellcheck="false"
-          placeholder="Search parts, projects, transactions, or type a command"
+          placeholder="Search parts, projects, savings, or type a command"
           role="combobox" aria-expanded="true" aria-controls="cmdList"
           aria-autocomplete="list" aria-label="Command palette search">
         <kbd>Esc</kbd></div>
@@ -1380,7 +1380,7 @@ function paintPalette(){
       <span class="cmd-hint">${esc(item.hint)}</span></span>
       ${i === paletteActive ? '<kbd aria-hidden="true">Enter</kbd>' : ""}
     </div>`).join("")
-    : `<div class="cmd-empty">Nothing matches. Try a part, project, transaction note, or a command like “add”.</div>`;
+    : `<div class="cmd-empty">Nothing matches. Try a part, project, savings note, or a command like “add”.</div>`;
   input.setAttribute("aria-activedescendant",
     paletteItemsNow.length ? "cmd-opt-" + paletteActive : "");
   list.querySelectorAll(".cmd-item").forEach(el => {
@@ -1448,7 +1448,7 @@ function dashboardHero(ongoing){
   const coding = hacka && !hacka.error ? hrs(hacka.todaySec)
     : profile.hackatime_key ? "Loading" : "Not set up";
   const stats = [
-    { icon:"bank", label:"Balance", val:fmt(balance()), go:"bank" },
+    { icon:"bank", label:"Electronics savings", val:fmt(balance()), go:"bank" },
     { icon:"code", label:"Coded today", val:coding, go:"dashboard" },
     { icon:"activity", label:"Exercise today",
       val:num(t.exercise_minutes) + " min · " + streak() + "d streak", go:"dashboard" },
@@ -1463,7 +1463,7 @@ function dashboardHero(ongoing){
       <div class="grow">
         <p class="hero-date">${esc(date)}</p>
         <h1>${esc(greeting())}</h1>
-        <p class="hero-sub">GitHub, Hackatime, bank, parts and projects — one place.</p>
+        <p class="hero-sub">GitHub, Hackatime, electronics savings, parts and projects — one place.</p>
       </div>
       <div class="hero-actions">
         <button class="hero-btn" onclick="openPalette()" aria-keyshortcuts="Control+K">
@@ -1510,9 +1510,12 @@ function render(){
           ${icon("search")}<span>Search</span><kbd>Ctrl K</kbd></button>
       </header>
       <main id="main" tabindex="-1" class="${switched?"section-anim":""}">${body}</main>
-    </div>`;
+    </div>
+    <nav class="bottom-nav" aria-label="Primary">${SECTIONS.map(([id,label]) =>
+      `<button class="${section===id?"active":""}" onclick="go('${id}')"
+        ${section===id?'aria-current="page"':""} aria-label="${label}">${icon(id)}<span>${id==="dashboard"?"Home":id==="projects"?"Projects":label}</span></button>`).join("")}</nav>`;
   lastSection = section;
-  positionNavThumb(); initTilt(); initAnimations(switched); wirePartImagePicker();
+  positionNavThumb(); initTilt(); initAnimations(switched); wirePartImagePicker(); scrollHeatmapsToEnd();
 }
 window.go = id => { section=id; drawerOpen=false; render();
   window.scrollTo({ top:0, behavior: reducedMotion() ? "auto" : "smooth" }); };
@@ -1626,7 +1629,7 @@ function barChart(days, key){ // days: [{label, value, tip}]
 }
 function infoCard(icon,label,val,pct,goTo,count){
   const c = count ? ` data-count="${num(count.v)}" data-count-key="${count.key}" data-count-format="${count.format||"int"}"${count.suffix?` data-count-suffix="${esc(count.suffix)}"`:""}` : "";
-  return `<button class="info" onclick="go('${goTo}')" aria-label="${esc(label)}: ${esc(val)}. Open section">
+  return `<button class="info" onclick="go('${goTo}')" aria-label="${esc(label)}: ${esc(String(val).replace(/<[^>]+>/g,''))}. Open section">
     <span class="top"><span class="chip" aria-hidden="true">${icon}</span>${label}<span class="dots" aria-hidden="true">•••</span></span>
     <span class="val"${c}>${val}</span>
     <span class="bar"><i style="--p:${Math.min(100,Math.max(0,num(pct)))/100}"></i></span></button>`;
@@ -1642,7 +1645,39 @@ function streak(){ let s=0; const d=new Date();
 function heatmapCells(days, cls){
   // days: [{date, level 0-4, tip}] rendered as week columns (7 rows)
   return `<div class="heatmap ${cls||""}" role="img" aria-label="Activity heatmap">${days.map((d,i)=>
-    `<span class="hm-cell lv${Math.min(4,Math.max(0,num(d.level)))}" style="--i:${i}" title="${esc(d.tip)}"></span>`).join("")}</div>`;
+    `<span class="hm-cell lv${Math.min(4,Math.max(0,num(d.level)))}" style="--i:${Math.min(i,90)}" title="${esc(d.tip)}"></span>`).join("")}</div>`;
+}
+
+function yearHeatmap(cells, cls, label){
+  // Full-year GitHub-style map: Sunday-aligned week columns + month labels.
+  if(!cells.length) return "";
+  const first = new Date(cells[0].date + "T12:00:00");
+  const pad = isNaN(first) ? 0 : first.getDay(); // blank cells before first Sunday row
+  const weeks = Math.ceil((pad + cells.length) / 7);
+  const months = []; let prevMonth = -1;
+  for(let w = 0; w < weeks; w++){
+    const idx = w * 7 - pad;
+    const cell = cells[Math.max(0, Math.min(cells.length - 1, idx))];
+    const d = new Date(cell.date + "T12:00:00");
+    if(!isNaN(d) && d.getMonth() !== prevMonth){
+      prevMonth = d.getMonth();
+      // skip a label that would collide with the previous one
+      if(!months.length || w - months[months.length-1].w >= 3)
+        months.push({ w, name:d.toLocaleDateString(undefined,{month:"short"}) });
+    }
+  }
+  const blanks = Array.from({length:pad}, () =>
+    `<span class="hm-cell hm-blank" aria-hidden="true"></span>`).join("");
+  return `<div class="heatmap-scroll hm-year-scroll" data-scroll-end tabindex="0" role="region" aria-label="${esc(label || "Activity, last year")}">
+    <div class="hm-year">
+      <div class="hm-months" aria-hidden="true" style="grid-template-columns:repeat(${weeks},var(--hm-col,14px))">${months.map(m =>
+        `<span style="grid-column:${m.w + 1}">${esc(m.name)}</span>`).join("")}</div>
+      <div class="heatmap ${cls || ""}" role="img" aria-label="${esc(label || "Activity heatmap, last year")}">${blanks}${cells.map((d,i) =>
+        `<span class="hm-cell lv${Math.min(4,Math.max(0,num(d.level)))}" style="--i:${Math.min(i,90)}" title="${esc(d.tip)}"></span>`).join("")}</div>
+    </div></div>`;
+}
+function scrollHeatmapsToEnd(){
+  document.querySelectorAll("[data-scroll-end]").forEach(el => { el.scrollLeft = el.scrollWidth; });
 }
 function githubMap(){
   const name = githubUsername();
@@ -1659,7 +1694,7 @@ function githubMap(){
     tip:relDateLabel(d.date)+" · "+num(d.count)+" contribution"+(num(d.count)===1?"":"s")}));
   return `<div class="map-head"><div class="big">${num(gh.total).toLocaleString()} <small>contributions · last year</small></div>
       <span class="streak-chip">${icon("flame")} ${num(gh.streak)} day streak</span></div>
-    <div class="heatmap-scroll">${heatmapCells(cells,"gh")}</div>
+    ${yearHeatmap(cells,"gh","GitHub contributions, last year")}
     <div class="hm-legend"><span>Less</span>${[0,1,2,3,4].map(l=>`<span class="hm-cell lv${l}"></span>`).join("")}<span>More</span>
       <a class="hm-link" href="https://github.com/${encodeURIComponent(name)}" target="_blank" rel="noopener">@${esc(name)} ${icon("external")}</a></div>`;
 }
@@ -1692,8 +1727,8 @@ function fitnessMap(){
   const t = fitOn(todayStr());
   const goal = num(profile.water_goal_ml) > 0 ? num(profile.water_goal_ml) : 2000;
   const waterPct = Math.round(num(t.water_ml)/goal*100);
-  const days28 = []; for(let i=27;i>=0;i--) days28.push(dayStr(-i));
-  const cells = days28.map(d=>{ const f = fitOn(d); const m = num(f.exercise_minutes);
+  const daysYear = []; for(let i=364;i>=0;i--) daysYear.push(dayStr(-i));
+  const cells = daysYear.map(d=>{ const f = fitOn(d); const m = num(f.exercise_minutes);
     return { date:d, level: m===0?0:m<15?1:m<30?2:m<60?3:4,
       tip: relDateLabel(d)+" · "+(m?m+" min exercise":"no exercise") }; });
   const yearMinutes = fitness.filter(f=>String(f.log_date||"").startsWith(todayStr().slice(0,4)))
@@ -1701,8 +1736,8 @@ function fitnessMap(){
   const yearHours = (yearMinutes/60).toFixed(1).replace(/\.0$/,"");
   return `<div class="map-head"><div class="big">${num(t.exercise_minutes)} <small>minutes today</small></div>
       <span class="streak-chip">${icon("flame")} ${streak()} day streak · ${yearHours}h this year</span></div>
-    <div class="heatmap-scroll">${heatmapCells(cells,"fit")}</div>
-    <div class="hm-legend"><span>Last 28 days</span><span style="margin-left:auto">Less</span>${[0,1,2,3,4].map(l=>`<span class="hm-cell lv${l}"></span>`).join("")}<span>More</span></div>
+    ${yearHeatmap(cells,"fit","Exercise time, last year")}
+    <div class="hm-legend fit-legend"><span>Last year</span><span style="margin-left:auto">Less</span>${[0,1,2,3,4].map(l=>`<span class="hm-cell lv${l}"></span>`).join("")}<span>More</span></div>
     <form class="quick-add" onsubmit="addExerciseTime(event)">
       <label class="sr-only" for="exQuick">Exercise minutes to add</label>
       <input type="number" id="exQuick" min="1" max="1440" inputmode="numeric" autocomplete="off" placeholder="Minutes">
@@ -1760,12 +1795,12 @@ function viewDashboard(){
     <div class="dash-col">
       <div class="panel-h"><h3>Overview</h3><span class="muted">Developer hub</span></div>
       <div class="info-grid">
-        <button class="hero-dark" onclick="go('bank')" style="grid-row:span 2" aria-label="Balance ${esc(fmt(balance()))}. Open Bank">
-          <span class="top"><span class="chip" aria-hidden="true">${icon("bank")}</span>Balance</span>
+        <button class="hero-dark" onclick="go('bank')" style="grid-row:span 2" aria-label="Electronics savings ${esc(fmt(balance()))}. Open Savings">
+          <span class="top"><span class="chip" aria-hidden="true">${icon("bank")}</span>Savings<span class="hero-dark-sub">for electronics</span></span>
           <span class="val" data-count="${balance()}" data-count-key="dash-balance" data-count-format="money">${fmt(balance())}</span></button>
         ${infoCard(icon("parts"),"Parts",stockParts().reduce((s,p)=>s+num(p.quantity),0)+" pcs",Math.min(100,stockParts().length*10),"parts",{v:stockParts().reduce((s,p)=>s+num(p.quantity),0),key:"dash-parts",suffix:" pcs"})}
         ${infoCard(icon("projects"),"Projects",ongoing.length+" ongoing",avgProgress,"projects",{v:ongoing.length,key:"dash-projects",suffix:" ongoing"})}
-        ${infoCard(icon("github"),"GitHub",!name?"Add GitHub":gh&&!gh.error?num(gh.total).toLocaleString()+" contributions":"Loading",gh&&!gh.error?Math.min(100,num(gh.streak)*10):0,name?"dashboard":"settings")}
+        ${infoCard(icon("github"),"GitHub",!name?"Add GitHub":gh&&!gh.error?num(gh.total).toLocaleString()+` <span class="val-unit">contributions</span>`:"Loading",gh&&!gh.error?Math.min(100,num(gh.streak)*10):0,name?"dashboard":"settings")}
         ${infoCard(icon("code"),"Coding",hacka&&!hacka.error?hrs(hacka.todaySec)+" today":(profile.hackatime_key?"Loading":"Add Hackatime"),hacka&&!hacka.error?Math.min(100,num(hacka.todaySec)/144):0,"settings")}
       </div>
       <p class="muted" style="margin-top:14px">Parts value ${fmt(partsValue())} · ${parts.filter(p=>p.needed).length} needed · ${stockParts().filter(p=>num(p.quantity)===0).length} out of stock</p>
@@ -1775,7 +1810,7 @@ function viewDashboard(){
   </div>`;
 }
 
-/* ---------------- Bank ---------------- */
+/* ---------------- Savings for electronics (bank_transactions data) ---------------- */
 function viewBank(){
   const bal = balance();
   const q = bankQuery.toLowerCase();
@@ -1783,52 +1818,53 @@ function viewBank(){
   // running balance chart (oldest -> newest, last 30)
   const asc = [...bank].reverse(); let run=0;
   const pts = asc.map(t=>{ run+=num(t.amount); return {date:t.txn_date, v:run}; }).slice(-30);
-  let chart = `<p class="muted">Add your first deposit to see the balance chart.</p>`;
+  let chart = `<p class="muted">Add your first savings to see the savings chart.</p>`;
   if(pts.length){
     const min=Math.min(...pts.map(p=>p.v),0), max=Math.max(...pts.map(p=>p.v),1);
     const W=640,H=180,P=14;
     const xy = pts.map((p,i)=>[P+i*(W-2*P)/Math.max(1,pts.length-1), H-P-((p.v-min)/(max-min||1))*(H-2*P)]);
-    chart = `<svg class="bank-chart" data-anim="bank-chart" data-sig="${pts.map(p=>p.v).join(",")}" viewBox="0 0 ${W} ${H}" style="width:100%;height:auto" role="img" aria-label="Balance chart">
+    chart = `<svg class="bank-chart" data-anim="bank-chart" data-sig="${pts.map(p=>p.v).join(",")}" viewBox="0 0 ${W} ${H}" style="width:100%;height:auto" role="img" aria-label="Electronics savings chart">
       <polygon class="bank-area" fill="#8b5cf6" points="${xy.map(p=>p.join(",")).join(" ")} ${xy[xy.length-1][0]},${H} ${xy[0][0]},${H}"/>
       <polyline class="bank-line" pathLength="1" fill="none" stroke="#111" stroke-width="3" stroke-linejoin="round" stroke-linecap="round" points="${xy.map(p=>p.join(",")).join(" ")}"/>
       ${xy.map((p,i)=>`<circle class="bank-dot" style="--i:${i}" cx="${p[0]}" cy="${p[1]}" r="4" fill="#8b5cf6"><title>${esc(relDateLabel(pts[i].date))} · ${esc(fmt(pts[i].v))}</title></circle>`).join("")}
     </svg><div style="display:flex;justify-content:space-between" class="muted"><span>Low ${fmt(min)}</span><span>High ${fmt(max)}</span></div>`;
   }
-  return titleRow("Bank",
-      `<button class="pill light export-btn" onclick="exportBankCsv()">${icon("download")} Export CSV</button>`) + `
+  return titleRow("Savings for electronics",
+      `<button class="pill light export-btn" onclick="exportBankCsv()">${icon("download")} Export CSV</button>`) +
+  `<p class="muted section-sub">Money you are saving for electronics parts and builds. Add savings when you put money aside, Spend when you buy something.</p>` + `
   <div class="grid2">
     <div>
-      <button class="hero-dark" style="min-height:190px;width:100%" onclick="document.getElementById('amt').focus()" aria-label="Total balance ${esc(fmt(bal))}. Add money">
-        <span class="top"><span class="chip" aria-hidden="true">${icon("bank")}</span>Total balance</span><span class="val" data-count="${bal}" data-count-key="bank-balance" data-count-format="money">${fmt(bal)}</span></button>
-      <div class="card sage" style="margin-top:18px"><div class="panel-h"><h3>Balance chart</h3></div>${chart}</div>
+      <button class="hero-dark" style="min-height:190px;width:100%" onclick="document.getElementById('amt').focus()" aria-label="Electronics savings balance ${esc(fmt(bal))}. Add savings">
+        <span class="top"><span class="chip" aria-hidden="true">${icon("bank")}</span>Electronics savings balance</span><span class="val" data-count="${bal}" data-count-key="bank-balance" data-count-format="money">${fmt(bal)}</span></button>
+      <div class="card sage" style="margin-top:18px"><div class="panel-h"><h3>Savings chart</h3></div>${chart}</div>
       <div style="margin-top:18px">${savingsGoalCard()}</div>
     </div>
     <div class="card">
-      <div class="panel-h"><h3>Add money</h3></div>
+      <div class="panel-h"><h3>Add or spend savings</h3></div>
       <form class="form" id="bankForm" onsubmit="addTxn(event)">
         <label>Amount<input type="number" id="amt" step="any" min="0" required inputmode="decimal" autocomplete="off" placeholder="500"></label>
-        <label>Note<input type="text" id="note" autocomplete="off" placeholder="Pocket money, part, food…"></label>
+        <label>Note<input type="text" id="note" autocomplete="off" placeholder="Pocket money, ESP32, sensor…"></label>
         <label>Date<input type="date" id="bdate" autocomplete="off" value="${todayStr()}"></label>
         <div class="row">
-          <button class="pill" type="submit" data-dir="1" style="flex:1;justify-content:center">+ Deposit in</button>
-          <button class="pill light" type="submit" data-dir="-1" style="flex:1;justify-content:center;border:1px solid var(--line)">- Money out</button>
+          <button class="pill" type="submit" data-dir="1" style="flex:1;justify-content:center">+ Add savings</button>
+          <button class="pill light" type="submit" data-dir="-1" style="flex:1;justify-content:center;border:1px solid var(--line)">- Spend</button>
         </div>
       </form>
     </div>
   </div>
-  <h2 class="section-h">Transactions</h2>
-  <input type="search" class="search" aria-label="Search transactions" autocomplete="off" placeholder="Search transactions…" value="${esc(bankQuery)}"
+  <h2 class="section-h">Savings history</h2>
+  <input type="search" class="search" aria-label="Search savings history" autocomplete="off" placeholder="Search savings history…" value="${esc(bankQuery)}"
     oninput="bankQuery=this.value;render();const s=document.querySelector('.search');s.focus();s.setSelectionRange(s.value.length,s.value.length)">
   <div class="list">${rows.length ? rows.map(t=>`
     <div class="item"><span class="chip" aria-hidden="true">${icon(num(t.amount)>=0?"arrowDown":"arrowUp")}</span>
-      <div class="grow"><div class="name">${esc(t.note||(num(t.amount)>=0?"Deposit":"Money out"))}</div>
+      <div class="grow"><div class="name">${esc(t.note||(num(t.amount)>=0?"Add savings":"Spend"))}</div>
       <div class="muted">${relDateLabel(t.txn_date)}</div></div>
       <b style="color:${num(t.amount)>=0?"var(--green)":"var(--red)"}">${num(t.amount)>=0?"+":"−"}${fmt(Math.abs(num(t.amount)))}</b>
-      <button class="small-btn" aria-label="Edit transaction ${esc(t.note||dateLabel(t.txn_date))}" onclick="editTxn('${t.id}',this)">Edit</button>
-      <button class="small-btn danger" aria-label="Delete transaction ${esc(t.note||dateLabel(t.txn_date))}" onclick="delTxn('${t.id}',this)">Delete</button>
+      <button class="small-btn" aria-label="Edit savings entry ${esc(t.note||dateLabel(t.txn_date))}" onclick="editTxn('${t.id}',this)">Edit</button>
+      <button class="small-btn danger" aria-label="Delete savings entry ${esc(t.note||dateLabel(t.txn_date))}" onclick="delTxn('${t.id}',this)">Delete</button>
     </div>`).join("") : (bank.length
-      ? emptyState("search","No matches","No transaction matches your search. Try another word.")
-      : emptyState("bank","No transactions yet","Add your first deposit above and your balance chart will appear here."))}
+      ? emptyState("search","No matches","No savings entry matches your search. Try another word.")
+      : emptyState("bank","No savings yet","Add your first electronics savings above and your savings chart will appear here."))}
   </div>`;
 }
 window.addTxn = async e => {
@@ -1836,7 +1872,7 @@ window.addTxn = async e => {
   const dir = Number(e.submitter?.dataset.dir || 1);
   const amt = Math.abs(Number($("#amt").value));
   if(!amt) return toast("Enter an amount");
-  const done = beginBusy(e.submitter, dir > 0 ? "Depositing…" : "Saving…");
+  const done = beginBusy(e.submitter, dir > 0 ? "Adding savings…" : "Spending…");
   try {
     const { data, error } = await sb.from("bank_transactions")
       .insert({amount:dir*amt, note:$("#note").value.trim(), txn_date:$("#bdate").value||todayStr()}).select().single();
@@ -1847,19 +1883,19 @@ window.addTxn = async e => {
 window.editTxn = async (id, btn) => {
   const t = bank.find(x=>x.id===id); if(!t) return;
   await editDialog({
-    title: "Edit transaction",
+    title: "Edit savings entry",
     hint: dateLabel(t.txn_date) + " · " + (num(t.amount)>=0 ? "+" : "−") + fmt(Math.abs(num(t.amount))),
     fields: [
-      { name:"note", label:"Note", value:t.note||"", placeholder:"Pocket money, part, food…" },
+      { name:"note", label:"Note", value:t.note||"", placeholder:"Pocket money, ESP32, sensor…" },
       { name:"amount", label:"Amount", value:t.amount, type:"number", step:"any", inputMode:"decimal",
-        required:true, help:"Use a minus sign for money out, for example -200." }
+        required:true, help:"Use a minus sign for spending, for example -200." }
     ],
     validate: v => {
       const amount = Number(v.amount);
       if(v.amount.trim() === "" || !isFinite(amount))
-        return { field:"amount", message:"Enter a valid amount, for example 500, or -200 for money out." };
+        return { field:"amount", message:"Enter a valid amount, for example 500, or -200 for spending." };
       if(amount === 0)
-        return { field:"amount", message:"Amount cannot be 0. Enter how much money moved." };
+        return { field:"amount", message:"Amount cannot be 0. Enter how much you saved or spent." };
       return null;
     },
     onSave: async v => {
@@ -1872,8 +1908,8 @@ window.editTxn = async (id, btn) => {
 };
 window.delTxn = async (id, btn) => {
   const t = bank.find(x=>x.id===id);
-  if(!await confirmDialog({ title:"Delete this transaction?",
-    message:(t ? `${t.note || (num(t.amount)>=0?"Deposit":"Money out")} · ${fmt(Math.abs(num(t.amount)))} · ${dateLabel(t.txn_date)}. ` : "") +
+  if(!await confirmDialog({ title:"Delete this savings entry?",
+    message:(t ? `${t.note || (num(t.amount)>=0?"Add savings":"Spend")} · ${fmt(Math.abs(num(t.amount)))} · ${dateLabel(t.txn_date)}. ` : "") +
       "This cannot be undone.",
     confirmText:"Delete", danger:true })) return;
   const done = beginBusy(btn, "Deleting…");
@@ -2250,13 +2286,13 @@ function viewSettings(){
     <div style="display:grid;gap:18px">
       <div class="card"><div class="panel-h"><h3>Goals</h3><span class="muted">On this device</span></div>
         <form class="form" onsubmit="saveGoals(event)">
-          <label>Savings goal amount
+          <label>Electronics savings goal amount
             <input type="number" id="goalSavings" min="0" step="any" inputmode="decimal" autocomplete="off"
               value="${savingsGoal() || ""}" placeholder="10000"></label>
           <label>Daily coding goal (minutes)
             <input type="number" id="goalCoding" min="0" max="1440" inputmode="numeric" autocomplete="off"
               value="${codingGoalMin() || ""}" placeholder="60"></label>
-          <p class="muted">Goals are saved on this device only, not in your account. Leave a box empty to remove that goal. Progress shows in Bank and on the Hackatime map.</p>
+          <p class="muted">Goals are saved on this device only, not in your account. Leave a box empty to remove that goal. Progress shows in Savings and on the Hackatime map.</p>
           <button class="pill" style="justify-content:center">${icon("target")} Save goals</button>
         </form>
         <button class="small-btn" style="margin-top:12px" onclick="resetOnboarding()">Show setup checklist again</button></div>
@@ -2270,10 +2306,10 @@ function viewSettings(){
             <input type="file" accept="application/json" hidden onchange="importBackup(event)"></label>
         </div>
         <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px">
-          <button class="pill light export-btn" onclick="exportBankCsv()">${icon("download")} Bank CSV</button>
+          <button class="pill light export-btn" onclick="exportBankCsv()">${icon("download")} Savings CSV</button>
           <button class="pill light export-btn" onclick="exportPartsCsv()">${icon("download")} Parts CSV</button>
         </div>
-        <p class="muted" style="margin-top:10px">Backup includes bank, parts, projects and fitness time. It never includes keys. CSV files open in Excel or Sheets.</p></div>
+        <p class="muted" style="margin-top:10px">Backup includes electronics savings, parts, projects and fitness time. It never includes keys. CSV files open in Excel or Sheets.</p></div>
       <div class="card"><div class="panel-h"><h3>App</h3></div>
         <p class="ok" id="installState" ${standalone ? "" : "hidden"}> Installed — you're using the app version.</p>
         <div style="display:flex;gap:8px;flex-wrap:wrap;${standalone ? "margin-top:12px" : ""}">
@@ -2292,10 +2328,10 @@ function viewSettings(){
         <button class="pill light" style="border:1px solid var(--line);margin-top:12px" onclick="openShortcuts()">${icon("keyboard")} Open shortcuts guide</button></div>
       <div class="card"><div class="panel-h"><h3>Account</h3></div>
         <button class="pill light" style="border:1px solid var(--line)" onclick="signOut(this)">Sign out</button>
-        <p class="muted" style="margin-top:12px"><b>Delete your account:</b> first download a backup above if you want to keep a copy. Then contact the operator via <a href="https://seyam.me" target="_blank" rel="noopener">seyam.me</a> <b>from your account email address</b> and ask for account deletion. Your account, profile, bank, parts, projects and fitness data will be deleted, and you will be signed out everywhere. Goals and checklist state saved on this device can be removed any time by clearing site data in your browser. Deleting single entries works right here in the app.</p></div>
+        <p class="muted" style="margin-top:12px"><b>Delete your account:</b> first download a backup above if you want to keep a copy. Then contact the operator via <a href="https://seyam.me" target="_blank" rel="noopener">seyam.me</a> <b>from your account email address</b> and ask for account deletion. Your account, profile, electronics savings, parts, projects and fitness data will be deleted, and you will be signed out everywhere. Goals and checklist state saved on this device can be removed any time by clearing site data in your browser. Deleting single entries works right here in the app.</p></div>
       <div class="card"><div class="panel-h"><h3>About</h3><span class="muted">Version ${APP_VERSION}</span></div>
-        <p class="muted">My Developer Hub ${APP_VERSION} · Dashboard, Bank, Parts, Ongoing Projects, Settings.</p>
-        <p class="muted" style="margin-top:8px"><b>What&rsquo;s new in 2.0:</b> dashboard hero summary, Ctrl+K command palette, getting-started checklist, savings and coding goals, CSV export for bank and parts, and a keyboard shortcuts guide (press ?).</p>
+        <p class="muted">My Developer Hub ${APP_VERSION} · Dashboard, Savings, Parts, Ongoing Projects, Settings.</p>
+        <p class="muted" style="margin-top:8px"><b>What&rsquo;s new in 2.0:</b> dashboard hero summary, Ctrl+K command palette, getting-started checklist, savings and coding goals, CSV export for savings and parts, and a keyboard shortcuts guide (press ?).</p>
         <p class="muted" style="margin-top:8px">Your data is yours: export a full backup or CSV files any time from the Backup card above — keys are never included.</p>
         <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:12px">
           <a class="pill light" style="border:1px solid var(--line);text-decoration:none" href="https://seyam.me" target="_blank" rel="noopener">${icon("external")} Feedback / contact</a>
