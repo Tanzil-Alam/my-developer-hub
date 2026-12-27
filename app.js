@@ -1,6 +1,6 @@
 "use strict";
 /* My Developer Hub — vanilla JS + Supabase */
-const APP_VERSION = "2.0.8";
+const APP_VERSION = "2.0.9";
 const $ = (s, el) => (el || document).querySelector(s);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const cfg = window.APP_CONFIG || {};
@@ -2269,9 +2269,9 @@ function viewSettings(){
         <label>Your name<input type="text" id="sname" autocomplete="name" value="${esc(profile.name||"")}" placeholder="Your name"></label>
         <label>Age<input type="number" id="sage" min="5" max="120" inputmode="numeric" autocomplete="off" value="${esc(profile.age??"")}" placeholder="Your age"></label>
         <label>Money currency symbol<input type="text" id="scur" autocomplete="off" value="${esc(profile.currency||"$")}" maxlength="4"></label>
-        <label>GitHub username<input type="text" id="sgh" autocomplete="off" value="${esc(githubUsername())}" placeholder="Tanzil-Alam"></label>
+        <label>GitHub username<input type="text" id="sgh" autocomplete="off" value="${esc(githubUsername())}" placeholder="your-username"></label>
         <label>Hackatime username or API key
-          <input type="text" id="shack" autocomplete="off" spellcheck="false" value="${esc(profile.hackatime_key||"")}" placeholder="siyam_00 or hackati.me/siyam_00">
+          <input type="text" id="shack" autocomplete="off" spellcheck="false" value="${esc(profile.hackatime_key||"")}" placeholder="your-username or hackati.me/your-username">
         </label>
         <p class="muted">Paste your Hackatime username or your hackati.me link (public stats, no key needed), or your API key from hackatime.hackclub.com Settings / the api_key line in ~/.wakatime.cfg. A key stays private in your account, is never included in backups, and you should never share it.</p>
         <button class="pill" style="justify-content:center">Save settings</button>
