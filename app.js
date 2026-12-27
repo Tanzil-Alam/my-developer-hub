@@ -1,6 +1,6 @@
 "use strict";
 /* My Developer Hub — vanilla JS + Supabase */
-const APP_VERSION = "2.0.6";
+const APP_VERSION = "2.0.8";
 const $ = (s, el) => (el || document).querySelector(s);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const cfg = window.APP_CONFIG || {};
@@ -177,11 +177,11 @@ let bank = [], parts = [], projects = [], projectParts = [], fitness = [];
 let gh = null; // {total, streak, days:[{date,count,level}]}
 let hacka = null; // {todaySec, days:[{date,sec}]}
 /* Maps auto-refresh while the dashboard is open: GitHub every
-   2 minutes, Hackatime every 5 minutes. The contributions API
+   2 minutes, Hackatime every 2 minutes. The contributions API
    itself caches upstream for a few minutes, so the number can
    still lag github.com slightly; no-store + a timestamp param
    stop the browser/CDN adding more lag on top. */
-const MAPS_TTL_MS = 5 * 60000;
+const MAPS_TTL_MS = 2 * 60000;
 const GH_TTL_MS = 2 * 60000;
 let ghUpdatedAt = 0, hackaUpdatedAt = 0, mapsTimer = null;
 let ghLoading = null, hackaLoading = null, mapsListenersOn = false;
@@ -1079,31 +1079,168 @@ async function loadAll(){
 const hackaCacheKey = key => { let h = 5381;
   for(let i = 0; i < key.length; i++) h = ((h << 5) + h + key.charCodeAt(i)) >>> 0;
   return "devhub-hacka-" + h.toString(36); };
+/* Hackatime (docs: hackatime.hackclub.com/api-docs):
+   - API key: GET /api/hackatime/v1/users/current/summaries?start&end&timezone
+     gives daily grand_total.total_seconds + range.date per day.
+     Languages: GET /api/v1/users/my/stats?features=languages ("my",
+     not "current", resolves the Bearer key). The old code called
+     users/current/stats?features=days, which 404s / has no days.
+   - Username/ID (public stats): GET /api/v1/users/<id>/stats.
+   "Today" is Asia/Dhaka. Key is only sent as Bearer to Hackatime,
+   never stored in code/backups; cache key is a hash, not the key. */
+const dhakaToday = () => { try {
+    return new Intl.DateTimeFormat("en-CA",{timeZone:"Asia/Dhaka",
+      year:"numeric",month:"2-digit",day:"2-digit"}).format(new Date());
+  } catch(e){ return todayStr(); } };
+const shiftDate = (ds, n) => { const d = new Date(ds + "T12:00:00Z");
+  d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0,10); };
+const hackaSec = x => { if(x == null) return 0; if(typeof x === "number") return Math.max(0,x);
+  if(typeof x === "string") return Math.max(0, num(x));
+  const v = x.total_seconds ?? x.seconds ?? x.totalSeconds ?? x.duration ??
+    x.total ?? x.value ?? (x.grand_total && x.grand_total.total_seconds);
+  return Math.max(0, num(v)); };
+const hackaDate = x => { const v = x && (x.date || x.day || x.start ||
+    (x.range && (x.range.date || x.range.start)) || x.date_string);
+  const m = String(v || "").match(/\d{4}-\d{2}-\d{2}/); return m ? m[0] : ""; };
+function parseHackaDays(raw, today){
+  const byDate = {};
+  (Array.isArray(raw) ? raw : []).forEach(x => { const d = hackaDate(x);
+    if(d) byDate[d] = (byDate[d] || 0) + hackaSec(x); });
+  const days = [];
+  for(let i = 27; i >= 0; i--){ const d = shiftDate(today, -i);
+    days.push({ date:d, sec: byDate[d] || 0 }); }
+  return days;
+}
+function parseHackaLangs(raw){
+  let list = [];
+  if(Array.isArray(raw)) list = raw.map(l => ({
+    name: String((l && (l.name || l.language || l.key)) || "").trim(),
+    sec: hackaSec(l) }));
+  else if(raw && typeof raw === "object")
+    list = Object.entries(raw).map(([name, v]) => ({ name, sec: hackaSec(v) }));
+  const byName = {};
+  list.forEach(l => { if(l.name && l.sec > 0) byName[l.name] = (byName[l.name] || 0) + l.sec; });
+  return Object.entries(byName).map(([name, sec]) => ({ name, sec }))
+    .sort((a,b) => b.sec - a.sec).slice(0,4);
+}
+/* Accept: username, @username, hackati.me/<name> link,
+   hackatime.hackclub.com profile link, or an API key (UUID). */
+function normalizeHackaInput(raw){
+  let v = String(raw || "").trim();
+  if(!v) return "";
+  const link = v.match(/(?:hackati\.me|hackatime\.hackclub\.com)\/(?:users?\/)?@?([A-Za-z0-9_.-]+)/i);
+  if(link && !/^(api|settings|login|signup)$/i.test(link[1])) return link[1];
+  if(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(v)) return v;
+  return v.replace(/^@/, "").split(/[\s/?#]/)[0];
+}
+const isHackaKey = v => /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(v) || v.length > 20;
+function parseHackaSpans(spans, today){
+  const byDate = {};
+  (Array.isArray(spans) ? spans : []).forEach(sp => {
+    const t = num(sp && (sp.start_time ?? sp.start));
+    if(!t) return;
+    let d = "";
+    try { d = new Intl.DateTimeFormat("en-CA",{timeZone:"Asia/Dhaka",
+      year:"numeric",month:"2-digit",day:"2-digit"}).format(new Date(t * 1000)); }
+    catch(e){ d = new Date(t * 1000).toISOString().slice(0,10); }
+    byDate[d] = (byDate[d] || 0) + Math.max(0, num(sp.duration));
+  });
+  const days = [];
+  for(let i = 27; i >= 0; i--){ const d = shiftDate(today, -i);
+    days.push({ date:d, sec: Math.round(byDate[d] || 0) }); }
+  return days;
+}
 async function loadHackatime(btn, force){
-  const key = (profile.hackatime_key||"").trim(); if(!key) return;
+  const key = normalizeHackaInput(profile.hackatime_key); if(!key) return;
   if(hackaLoading && !btn) return hackaLoading;
   if(!force && !btn){
     try { const c = JSON.parse(localStorage.getItem(hackaCacheKey(key)) || "null");
-      if(c && c.data && Array.isArray(c.data.days) && Date.now() - c.at < MAPS_TTL_MS){ hacka = c.data;
+      if(c && c.data && Array.isArray(c.data.days) && !c.data.error &&
+         Date.now() - c.at < MAPS_TTL_MS){ hacka = c.data;
         hackaUpdatedAt = c.at; if(section==="dashboard") render(); return; } } catch(e){}
   }
   hackaLoading = (async () => {
   const done = beginBusy(btn, btn && btn.classList.contains("round") ? "" : "Loading…");
+  const today = dhakaToday(), start = shiftDate(today, -27);
+  const isKey = isHackaKey(key);
+  const getJson = async (url, auth) => {
+    const r = await fetch(url, { cache:"no-store",
+      headers: auth ? { Authorization:"Bearer " + key } : {} });
+    let j = null; try { j = await r.json(); } catch(e){}
+    if(!r.ok){ const err = new Error("Hackatime " + r.status); err.status = r.status; throw err; }
+    return j || {};
+  };
   try{
-    const isKey = key.length > 20;
-    const url = isKey
-      ? "https://hackatime.hackclub.com/api/v1/users/current/stats?features=days"
-      : "https://hackatime.hackclub.com/api/v1/users/"+encodeURIComponent(key)+"/stats?features=days";
-    const r = await fetch(url, isKey ? {headers:{Authorization:"Bearer "+key}} : {});
-    if(!r.ok) throw new Error("Hackatime " + r.status);
-    const j = await r.json(); const d = j.data || j;
-    const days = (Array.isArray(d.days) ? d.days : []).slice(-28).map(x=>({date:x.date, sec:num(x.total_seconds)}));
-    const langs = (Array.isArray(d.languages) ? d.languages : []).slice(0,4).map(l=>({name:l.name, sec:num(l.total_seconds)})).filter(l=>l.sec>0);
-    hacka = { todaySec: num(d.total_seconds_today ?? (days.length?days[days.length-1].sec:0)), days, langs };
+    let days = null, langs = [], todayField = null, weekField = null;
+    if(isKey){
+      const sumUrl = "https://hackatime.hackclub.com/api/hackatime/v1/users/current/summaries" +
+        "?start=" + start + "&end=" + today + "&timezone=Asia%2FDhaka";
+      const statsUrl = "https://hackatime.hackclub.com/api/v1/users/my/stats" +
+        "?features=languages&start_date=" + start + "&end_date=" + shiftDate(today, 1);
+      const [sum, stats] = await Promise.allSettled([getJson(sumUrl, true), getJson(statsUrl, true)]);
+      if(sum.status === "rejected" && stats.status === "rejected") throw sum.reason;
+      if(sum.status === "fulfilled"){
+        const rows = Array.isArray(sum.value.data) ? sum.value.data
+          : (sum.value.data && sum.value.data.days) || sum.value.days || [];
+        days = parseHackaDays(rows, today);
+        rows.forEach(x => { langs = langs.concat(parseHackaLangs(x && x.languages)); });
+        langs = parseHackaLangs(langs);
+      }
+      if(stats.status === "fulfilled"){
+        const d = stats.value.data || stats.value;
+        if(!langs.length) langs = parseHackaLangs(d.languages);
+        if(!days) days = parseHackaDays(d.days || d.daily, today);
+        todayField = d.total_seconds_today ?? d.today_seconds ??
+          (d.today && hackaSec(d.today));
+        weekField = d.total_seconds_week ?? d.week_seconds ??
+          (d.week && hackaSec(d.week));
+      }
+    } else {
+      /* Public profile (e.g. hackati.me/<name>): daily split comes from
+         heartbeat spans, languages/total from stats with a date range.
+         features=days is ignored by the API and summaries needs a key. */
+      const u = encodeURIComponent(key);
+      const spansUrl = "https://hackatime.hackclub.com/api/v1/users/" + u +
+        "/heartbeats/spans?start_date=" + start + "T00:00:00%2B06:00" +
+        "&end_date=" + shiftDate(today, 1) + "T00:00:00%2B06:00";
+      const statsUrl = "https://hackatime.hackclub.com/api/v1/users/" + u +
+        "/stats?features=languages&start_date=" + start +
+        "&end_date=" + shiftDate(today, 1);
+      const [sp, st] = await Promise.allSettled([getJson(spansUrl, false), getJson(statsUrl, false)]);
+      if(sp.status === "rejected" && st.status === "rejected") throw sp.reason;
+      if(sp.status === "fulfilled") days = parseHackaSpans(sp.value.spans, today);
+      if(st.status === "fulfilled"){
+        const d = st.value.data || st.value;
+        langs = parseHackaLangs(d.languages);
+        if(!days) days = parseHackaDays(d.days || d.daily || d.summaries, today);
+        todayField = d.total_seconds_today ?? d.today_seconds ??
+          (d.today && hackaSec(d.today));
+        weekField = d.total_seconds_week ?? d.week_seconds ??
+          (d.week && hackaSec(d.week));
+        if(days && !days.some(x => x.sec > 0) && hackaSec(d) > 0)
+          days[days.length - 1].sec = hackaSec(d);
+      }
+    }
+    days = days || parseHackaDays([], today);
+    const todayRow = days[days.length - 1];
+    const todaySec = todayRow && todayRow.sec > 0 ? todayRow.sec
+      : Math.max(0, num(todayField));
+    if(todaySec > 0 && todayRow) todayRow.sec = Math.max(todayRow.sec, todaySec);
+    const weekSec = days.slice(-7).reduce((a,d) => a + num(d.sec), 0) ||
+      Math.max(0, num(weekField));
+    const empty = !days.some(x => x.sec > 0) && !langs.length && todaySec === 0;
+    hacka = { todaySec, weekSec, days, langs, empty };
     hackaUpdatedAt = Date.now();
     try { localStorage.setItem(hackaCacheKey(key),
       JSON.stringify({at:hackaUpdatedAt, data:hacka})); } catch(e){}
-  }catch(e){ hacka = { error:true, days:[] }; }
+  }catch(e){
+    const st = e && e.status;
+    const kind = (st === 401 || st === 403) ? (isKey ? "auth" : "private")
+      : st === 404 ? "notfound" : st ? "server" : "network";
+    console.error("Hackatime load failed", kind, st || "");
+    hacka = { error:true, kind, days:[], langs:[] };
+    hackaUpdatedAt = Date.now(); // don't hammer a failing key every tick
+  }
   done();
   if(section==="dashboard") render();
   })();
@@ -1147,7 +1284,7 @@ async function loadGitHub(force){
   try { return await ghLoading; } finally { ghLoading = null; }
 }
 
-/* ---- maps auto-refresh (GitHub 2 min / Hackatime 5 min,
+/* ---- maps auto-refresh (GitHub + Hackatime 2 min,
    dashboard only, paused when hidden) ---- */
 function refreshMapsNow(force){
   if(!user || document.hidden) return;
@@ -1206,7 +1343,7 @@ function onboardingSteps(){
   return [
     { icon:"github", label:"Connect your GitHub username", hint:"Shows your contribution map",
       done:ghSet, act:"goFocus('settings','#sgh')" },
-    { icon:"code", label:"Add your Hackatime ID or key", hint:"Shows your coding map",
+    { icon:"code", label:"Add your Hackatime username or API key", hint:"Shows your coding map",
       done:!!(profile.hackatime_key || "").trim(), act:"goFocus('settings','#shack')" },
     { icon:"parts", label:"Add your first part", hint:"ESP32, servo, LED, anything",
       done:parts.length > 0, act:"goFocus('parts','#pname')" },
@@ -1575,15 +1712,27 @@ function githubMap(){
 }
 function hackatimeMap(){
   if(!profile.hackatime_key)
-    return `<div class="big">—</div><p class="muted" style="margin-top:10px">Add your Hackatime ID or key in <b>Settings</b> to see your coding map here.</p>
+    return `<div class="big">—</div><p class="muted" style="margin-top:10px">Add your Hackatime username, hackati.me link or API key in <b>Settings</b> to see your coding map here.</p>
       <button class="pill" style="margin-top:14px" onclick="go('settings')">Open Settings</button>${codingGoalStrip()}`;
   if(!hacka) return `<div class="skel" style="height:44px;width:min(220px,70%)"></div>
     <div class="skel" style="height:104px;margin-top:14px"></div>
     <p class="muted" style="margin-top:10px">Loading Hackatime...</p>`;
-  if(hacka.error || !Array.isArray(hacka.days) || !hacka.days.length)
-    return `<div class="big">—</div><p class="muted" style="margin-top:10px">Could not load Hackatime. Check your ID/key in Settings.</p>
-      <button class="pill" style="margin-top:14px" onclick="loadHackatime(this)">Try again</button>${codingGoalStrip()}`;
-  const weekSec = hacka.days.slice(-7).reduce((a,d)=>a+num(d.sec),0);
+  if(hacka.error || !Array.isArray(hacka.days) || !hacka.days.length){
+    const msg = hacka.kind === "auth" ? "Hackatime rejected that API key. Paste a fresh key from hackatime.hackclub.com Settings (or the api_key line in ~/.wakatime.cfg) in <b>Settings</b>."
+      : hacka.kind === "private" ? "That Hackatime profile is private. Use your Hackatime API key in <b>Settings</b> instead of a username."
+      : hacka.kind === "notfound" ? "Hackatime user not found. Check the username/ID, or use your Hackatime API key in <b>Settings</b>."
+      : hacka.kind === "network" ? "Could not reach Hackatime. Check your connection, then try again."
+      : "Hackatime is not responding right now. Try again in a minute.";
+    return `<div class="big">—</div><p class="muted" style="margin-top:10px">${msg}</p>
+      <button class="pill" style="margin-top:14px" onclick="loadHackatime(this,true)">Try again</button>
+      <button class="pill" style="margin-top:14px" onclick="go('settings')">Open Settings</button>${codingGoalStrip()}`;
+  }
+  if(hacka.empty)
+    return `<div class="big">0m <small>coded today</small></div>
+      <p class="muted" style="margin-top:10px">Connected to Hackatime, but no coding time in the last 28 days yet. Code with the Hackatime/WakaTime plugin running and it will appear here within 2 minutes.</p>
+      <button class="pill" style="margin-top:14px" onclick="loadHackatime(this,true)">Refresh</button>${codingGoalStrip()}`;
+  const weekSec = num(hacka.weekSec) ||
+    hacka.days.slice(-7).reduce((a,d)=>a+num(d.sec),0);
   const max = Math.max(...hacka.days.map(d=>num(d.sec)), 1);
   const cells = hacka.days.map(d=>({date:d.date,
     level: num(d.sec)===0?0:Math.min(4, 1+Math.floor(num(d.sec)/max*3.99)),
@@ -2121,10 +2270,10 @@ function viewSettings(){
         <label>Age<input type="number" id="sage" min="5" max="120" inputmode="numeric" autocomplete="off" value="${esc(profile.age??"")}" placeholder="Your age"></label>
         <label>Money currency symbol<input type="text" id="scur" autocomplete="off" value="${esc(profile.currency||"$")}" maxlength="4"></label>
         <label>GitHub username<input type="text" id="sgh" autocomplete="off" value="${esc(githubUsername())}" placeholder="Tanzil-Alam"></label>
-        <label>Hackatime ID or API key
-          <input type="password" id="shack" autocomplete="off" value="${esc(profile.hackatime_key||"")}" placeholder="Paste ID or key (stays private)">
+        <label>Hackatime username or API key
+          <input type="text" id="shack" autocomplete="off" spellcheck="false" value="${esc(profile.hackatime_key||"")}" placeholder="siyam_00 or hackati.me/siyam_00">
         </label>
-        <p class="muted">Your Hackatime key stays private in your account and is never included in backups.</p>
+        <p class="muted">Paste your Hackatime username or your hackati.me link (public stats, no key needed), or your API key from hackatime.hackclub.com Settings / the api_key line in ~/.wakatime.cfg. A key stays private in your account, is never included in backups, and you should never share it.</p>
         <button class="pill" style="justify-content:center">Save settings</button>
       </form></div>
     <div class="settings-stack">
@@ -2186,7 +2335,7 @@ window.saveSettings = async e => { e.preventDefault();
   const ageVal = $("#sage").value.trim();
   if(ageVal && (!Number.isInteger(Number(ageVal)) || Number(ageVal) < 5 || Number(ageVal) > 120))
     return toast("Age must be between 5 and 120.");
-  const patch={name:$("#sname").value.trim(),age:ageVal?Number(ageVal):null,currency:$("#scur").value.trim()||"$",hackatime_key:$("#shack").value.trim()};
+  const patch={name:$("#sname").value.trim(),age:ageVal?Number(ageVal):null,currency:$("#scur").value.trim()||"$",hackatime_key:normalizeHackaInput($("#shack").value)};
   const done=beginBusy(e.submitter,"Saving…");
   try {
     let {error}=await sb.from("profiles").update(patch).eq("id",user.id);
