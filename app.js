@@ -1,6 +1,6 @@
 "use strict";
 /* My Developer Hub — vanilla JS + Supabase */
-const APP_VERSION = "2.0.9";
+const APP_VERSION = "2.1.0";
 const $ = (s, el) => (el || document).querySelector(s);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const cfg = window.APP_CONFIG || {};
@@ -45,58 +45,12 @@ const authStorage = {
   } catch(e){} },
   removeItem: k => { try { localStorage.removeItem(k); sessionStorage.removeItem(k); } catch(e){} }
 };
-/* Capture the reset-link hash before Supabase consumes it (detectSessionInUrl) */
-const initialHash = new URLSearchParams(location.hash.replace(/^#/, ""));
-const recoveryLinkError = initialHash.get("error_description") || initialHash.get("error") || "";
-let recoveryMode = initialHash.get("type") === "recovery" ||
-  (initialHash.get("error_code") === "otp_expired" && /recovery|password/i.test(recoveryLinkError));
-let recoveryState = recoveryLinkError && recoveryMode ? "error" : "checking"; // checking | ready | success | error
-let recoveryTimer = null;
-/* Email-confirmation arrival on index (old links pointed here; new ones go
-   to confirm.html). type=signup + tokens = just confirmed -> welcome toast.
-   An expired/invalid confirmation link explains itself + offers resend. */
-const confirmArrival = !recoveryMode && initialHash.get("type") === "signup" &&
-  !!(initialHash.get("access_token") || initialHash.get("refresh_token"));
-const confirmLinkError = !recoveryMode && !!(initialHash.get("error") || initialHash.get("error_code"))
-  ? "That confirmation link is invalid or has expired. Type your email below and tap \u201CResend confirmation email\u201D for a fresh one."
-  : "";
-let confirmToastShown = false;
-const requestedTab = new URLSearchParams(location.search).get("tab");
-let pendingEmail = ""; // prefill sign-in after sign-up / resend
-/* Where confirmation emails should land: confirm.html next to this page.
-   Works at devhub.seyam.me/ and tanzil-alam.github.io/my-developer-hub/.
-   Inside the Capacitor app (non-http origin) the email must open the real
-   website, so fall back to the public confirm page. */
-const confirmPageUrl = () => /^https?:$/.test(location.protocol)
-  ? location.origin + location.pathname.replace(/[^/]*$/, "") + "confirm.html"
-  : "https://devhub.seyam.me/confirm.html";
-/* Resend cooldown: Supabase allows one confirmation email per minute per
-   user (and its built-in email has an hourly project limit), so the button
-   counts down instead of silently failing. Persisted across refreshes. */
-const RESEND_COOLDOWN_MS = 60000;
-const resendCooldownUntil = () => { try { return Number(localStorage.getItem("devhub-resend-until")) || 0; } catch(e){ return 0; } };
-const startResendCooldown = () => { try { localStorage.setItem("devhub-resend-until", String(Date.now() + RESEND_COOLDOWN_MS)); } catch(e){} };
-let resendTimer = null;
-/* Email rate counter: Supabase built-in email allows only a few per hour.
-   Track sends from this device so the limit is visible, not a surprise. */
-const emailSends = () => { try { return (JSON.parse(localStorage.getItem("devhub-email-sends")||"[]")).filter(t => Date.now()-t < 3600000); } catch(e){ return []; } };
-const recordEmailSend = () => { try { const a = emailSends(); a.push(Date.now()); localStorage.setItem("devhub-email-sends", JSON.stringify(a)); } catch(e){} paintEmailCounter(); };
-let emailCounterTimer = null;
-const paintEmailCounter = () => { const el = document.querySelector("#emailCounter"); if(!el) return;
-  const a = emailSends(); const n = a.length;
-  const mmss = ms => { const t = Math.max(0, Math.ceil(ms/1000)); return Math.floor(t/60) + ":" + String(t%60).padStart(2,"0"); };
-  const cooldown = resendCooldownUntil() - Date.now();
-  const hourly = n >= 4 ? (a[0] + 3600000 - Date.now()) : 0;
-  if(hourly > 0) el.textContent = `Email limit reached — next email in ${mmss(hourly)}`;
-  else if(cooldown > 0) el.textContent = `Next email in ${mmss(cooldown)}`;
-  else el.textContent = `Email ready`;
-  clearInterval(emailCounterTimer);
-  if(hourly > 0 || cooldown > 0) emailCounterTimer = setInterval(paintEmailCounter, 500); };
+let recoveryMode = false; // social-only auth: no email/password, reset or confirmation flows
 const sb = configured && window.supabase ? window.supabase.createClient(cfg.SUPABASE_URL, cfg.SUPABASE_ANON_KEY,
   { auth:{ storage:authStorage, persistSession:true, detectSessionInUrl:true } }) : null;
 
-/* ---------------- Google sign-in inside the APK ----------------
-   In the native app Google must return to the APP via a custom-scheme
+/* ---------------- Social sign-in inside the APK ----------------
+   In the native app social sign-in must return to the APP via a custom-scheme
    deep link, not to the website. Supabase redirect allow-list must contain
    com.tanzil.developerhub://auth/callback (Authentication -> URL Configuration).
    The Android intent-filter for this scheme is injected at build time by
@@ -150,11 +104,11 @@ async function handleDeepLink(url){
     closeBrowser();
     user = session ? session.user : user;
     section = "dashboard";
-    toast("Signed in with Google \u2014 welcome!");
+    toast("Signed in \u2014 welcome!");
     loadAll();
   } catch(e){
     closeBrowser();
-    renderAuth("Google sign-in did not finish. " + (e.message || "Please try again."));
+    renderAuth("Sign-in did not finish. " + (e.message || "Please try again."));
   }
 }
 function initDeepLinks(){
@@ -172,7 +126,7 @@ const requestedSection = new URLSearchParams(location.search).get("section");
 let section = ["dashboard","bank","parts","projects","settings"].includes(requestedSection)
   ? requestedSection : "dashboard";
 let profile = { name:"", age:null, hackatime_key:"", currency:"$", water_goal_ml:2000 };
-let authTab = requestedTab === "signup" ? "signup" : "signin", lastSection = null, navThumbPos = null;
+let lastSection = null, navThumbPos = null;
 let bank = [], parts = [], projects = [], projectParts = [], fitness = [];
 let gh = null; // {total, streak, days:[{date,count,level}]}
 let hacka = null; // {todaySec, days:[{date,sec}]}
@@ -606,51 +560,12 @@ async function boot(){
   initDeepLinks();
   sb.auth.onAuthStateChange((event, session)=>{
     user = session ? session.user : null;
-    if(event === "PASSWORD_RECOVERY"){
-      recoveryMode = true;
-      if(recoveryState !== "success"){ recoveryState = "ready"; renderReset(); }
-      return;
-    }
-    if(recoveryMode){
-      /* Stay on the reset page until the user finishes or leaves it. */
-      if(user && recoveryState === "checking"){ recoveryState = "ready"; renderReset(); }
-      return;
-    }
-    if(user){
-      if(confirmArrival && !confirmToastShown){ confirmToastShown = true;
-        try { history.replaceState(null, "", location.pathname); } catch(e){}
-        setTimeout(()=>toast("Email confirmed \u2014 welcome!"), 500); }
-      loadAll();
-    } else { stopMapsAutoRefresh(); renderAuth(confirmLinkError || undefined); }
+    if(user) loadAll();
+    else { stopMapsAutoRefresh(); renderAuth(); }
   });
-  if(recoveryMode){
-    renderReset(recoveryState === "error"
-      ? "This reset link is invalid or has expired. Ask for a new one below." : "");
-    const { data } = await sb.auth.getSession();
-    user = data.session ? data.session.user : null;
-    if(user && recoveryState === "checking"){ recoveryState = "ready"; renderReset(); }
-    else if(!user && recoveryState === "checking"){
-      /* Give Supabase a moment to turn the link tokens into a session. */
-      clearTimeout(recoveryTimer);
-      recoveryTimer = setTimeout(async () => {
-        if(!recoveryMode || recoveryState !== "checking") return;
-        const again = await sb.auth.getSession();
-        user = again.data.session ? again.data.session.user : null;
-        if(user){ recoveryState = "ready"; renderReset(); }
-        else { recoveryState = "error";
-          renderReset("This reset link is invalid or has expired. Ask for a new one below."); }
-      }, 5000);
-    }
-    return;
-  }
   const { data } = await sb.auth.getSession();
   user = data.session ? data.session.user : null;
-  if(user){
-    if(confirmArrival && !confirmToastShown){ confirmToastShown = true;
-      try { history.replaceState(null, "", location.pathname); } catch(e){}
-      setTimeout(()=>toast("Email confirmed \u2014 welcome!"), 500); }
-    loadAll();
-  } else renderAuth(confirmLinkError || undefined);
+  if(user) loadAll(); else renderAuth();
 }
 function renderSetup(){
   document.title = "My Developer Hub";
@@ -667,6 +582,8 @@ const ICON = {
   user:'<svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="12" cy="8" r="4" fill="var(--accent)"/><path d="M4 20c1.5-3.6 4.5-5 8-5s6.5 1.4 8 5" fill="var(--accent)"/></svg>',
   cal:'<svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="3" fill="var(--accent)"/><path d="M3 10h18M8 3v4M16 3v4" stroke="var(--accent-ink)" stroke-width="2" stroke-linecap="round"/></svg>',
   eye:'<svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M2 12s3.5-6 10-6 10 6 10 6-3.5 6-10 6S2 12 2 12Z" stroke="var(--hm3)" stroke-width="1.8"/><circle cx="12" cy="12" r="3" stroke="var(--hm3)" stroke-width="1.8"/></svg>',
+  github:'<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 .5A11.5 11.5 0 0 0 .5 12a11.5 11.5 0 0 0 7.86 10.92c.58.1.79-.25.79-.55v-2.15c-3.2.7-3.87-1.37-3.87-1.37-.53-1.33-1.28-1.68-1.28-1.68-1.05-.72.08-.7.08-.7 1.16.08 1.77 1.19 1.77 1.19 1.03 1.76 2.7 1.25 3.36.96.1-.75.4-1.26.73-1.55-2.55-.29-5.23-1.28-5.23-5.68 0-1.26.45-2.28 1.19-3.09-.12-.29-.52-1.46.11-3.05 0 0 .97-.31 3.18 1.18a11.1 11.1 0 0 1 5.8 0c2.2-1.49 3.17-1.18 3.17-1.18.63 1.59.23 2.76.11 3.05.74.81 1.19 1.83 1.19 3.09 0 4.41-2.69 5.38-5.25 1.28.41.4.77.4 1.54v2.29c0 .3.2.66.8.55A11.5 11.5 0 0 0 23.5 12 11.5 11.5 0 0 0 12 .5Z"/></svg>',
+  facebook:'<svg viewBox="0 0 24 24" fill="#1877F2" aria-hidden="true"><path d="M24 12a12 12 0 1 0-13.9 11.9v-8.4h-3V12h3V9.4c0-3 1.8-4.7 4.5-4.7 1.3 0 2.7.2 2.7.2v3h-1.5c-1.5 0-2 .9-2 1.9V12h3.4l-.5 3.5h-2.9v8.4A12 12 0 0 0 24 12Z"/></svg>',
   google:'<svg viewBox="0 0 48 48" aria-hidden="true"><path fill="#FFC107" d="M43.6 20.1H42V20H24v8h11.3C33.7 32.7 29.2 36 24 36c-6.6 0-12-5.4-12-12s5.4-12 12-12c3.1 0 5.8 1.2 8 3l5.7-5.7C34.3 6.1 29.3 4 24 4 13 4 4 13 4 24s9 20 20 20 20-9 20-20c0-1.3-.1-2.6-.4-3.9Z"/><path fill="#FF3D00" d="m6.3 14.7 6.6 4.8C14.7 15.1 19 12 24 12c3.1 0 5.8 1.2 8 3l5.7-5.7C34.3 6.1 29.3 4 24 4 16.3 4 9.7 8.3 6.3 14.7Z"/><path fill="#4CAF50" d="M24 44c5.2 0 9.9-2 13.4-5.2l-6.2-5.2C29.2 35.1 26.7 36 24 36c-5.2 0-9.6-3.3-11.3-8l-6.5 5C9.5 39.6 16.2 44 24 44Z"/><path fill="#1976D2" d="M43.6 20.1H42V20H24v8h11.3c-.8 2.2-2.2 4.2-4.1 5.6l6.2 5.2C36.9 39.2 44 34 44 24c0-1.3-.1-2.6-.4-3.9Z"/></svg>'
 };
 const field = (icon, input, eye) => `<div class="field"><span class="field-ic" aria-hidden="true">${ICON[icon]}</span>${input}${eye?`<button type="button" class="eye-btn" data-eye="${eye}" aria-label="Show password" aria-pressed="false">${ICON.eye}</button>`:""}</div>`;
@@ -699,310 +616,59 @@ const bindEyes = () => document.querySelectorAll("[data-eye]").forEach(b => b.on
   input.focus();
 });
 
-function renderAuth(msg, ok, tab){
-  clearInterval(resendTimer); resendTimer = null;
-  if(tab) authTab = tab;
-  const signup = authTab === "signup";
-  document.title = (signup ? "Create account" : "Sign in") + " · My Developer Hub";
+function renderAuth(msg, ok){
+  document.title = "Sign in · My Developer Hub";
+  const providers = [
+    ["google","Continue with Google",ICON.google],
+    ["github","Continue with GitHub",ICON.github],
+    ["facebook","Continue with Facebook",ICON.facebook]
+  ];
   $("#app").innerHTML = `<div class="center auth-page" id="main" tabindex="-1"><div class="auth-shell" id="authCard">
     <section class="auth-main">
       <div class="logo">My Developer Hub</div>
-      <h1 id="authTitle">${signup ? "Hello!" : "Hello!"}</h1>
-      <p class="muted" id="authSub">${signup ? "Create your free account" : "Sign in to your account"}</p>
-      <div class="auth-tabs" role="tablist" aria-label="Sign in or sign up">
-        <span class="auth-tab-thumb ${signup?"right":""}"></span>
-        <button type="button" role="tab" aria-selected="${!signup}" class="${!signup?"active":""}" data-authtab="signin">Sign in</button>
-        <button type="button" role="tab" aria-selected="${signup}" class="${signup?"active":""}" data-authtab="signup">Sign up</button>
+      <h1 id="authTitle">Hello!</h1>
+      <p class="muted" id="authSub">Sign in with one tap — no password, no confirmation email.</p>
+      <div id="authMsg" aria-live="polite">${msg?`<div class="${ok?"ok":"err"}" style="margin:12px 0">${esc(msg)}</div>`:""}</div>
+      <div class="social-auth" role="group" aria-label="Social sign in">
+        ${providers.map(([id,label,svg]) =>
+          `<button type="button" class="google-btn social-btn" data-provider="${id}">${svg}<span>${label}</span></button>`).join("")}
       </div>
-      <div id="authMsg">${msg?`<div class="${ok?"ok":"err"}" style="margin:12px 0">${esc(msg)}</div>`:""}</div>
-      <div class="auth-panels"><div class="auth-track ${signup?"show-signup":""}">
-        <form class="form auth-panel" id="signinForm" novalidate>
-          ${field("mail", `<input type="email" id="siEmail" autocomplete="email" placeholder="E-mail" aria-label="Email" value="${esc(pendingEmail)}">`)}
-          ${field("lock", `<input type="password" id="siPassword" autocomplete="current-password" placeholder="Password" aria-label="Password">`, "siPassword")}
-          <div class="auth-row">
-            <label class="remember"><input type="checkbox" id="remember" ${rememberMe()?"checked":""}> Remember me</label>
-            <button type="button" id="forgot" class="text-link">Forgot password?</button>
-          </div>
-          <button class="auth-btn" type="submit">SIGN IN</button>
-          <button type="button" id="resend" class="text-link center-link">Resend confirmation email</button>
-        </form>
-        <form class="form auth-panel" id="signupForm" novalidate>
-          ${field("user", `<input type="text" id="suName" autocomplete="name" placeholder="Your name" aria-label="Your name">`)}
-          ${field("cal", `<input type="number" id="suAge" min="5" max="120" inputmode="numeric" autocomplete="off" placeholder="Age" aria-label="Age">`)}
-          ${field("mail", `<input type="email" id="suEmail" autocomplete="email" placeholder="E-mail" aria-label="Email">`)}
-          ${field("lock", `<input type="password" id="suPassword" autocomplete="new-password" placeholder="Password (at least 6 characters)" aria-label="Password">`, "suPassword")}
-          ${field("lock", `<input type="password" id="suConfirm" autocomplete="new-password" placeholder="Confirm password" aria-label="Confirm password">`, "suConfirm")}
-          <button class="auth-btn" type="submit">CREATE ACCOUNT</button>
-          <p id="emailCounter" style="text-align:center;font-size:12px;color:#8a857d;margin:2px 0 0"></p>
-        </form>
-      </div></div>
-      <div class="auth-divider"><span>or</span></div>
-      <button type="button" id="googleBtn" class="google-btn">${ICON.google}<span>Continue with Google</span></button>
-      <p class="auth-switch" id="authSwitch">${signup
-        ? `Already have an account? <button type="button" class="text-link" data-switch="signin">Sign in</button>`
-        : `Don't have an account? <button type="button" class="text-link" data-switch="signup">Create</button>`}</p>
+      <label class="remember social-remember"><input type="checkbox" id="remember" ${rememberMe()?"checked":""}> Remember me</label>
       <p class="muted auth-legal">By using My Developer Hub you agree to our
         <a href="terms.html">Terms &amp; Conditions</a> and <a href="privacy.html">Privacy Policy</a>.</p>
     </section>
-    ${authCloud(signup ? "Join the Hub!" : "Welcome Back!", "Your GitHub map, coding time, electronics savings, parts and projects — one developer hub, synced on web and phone.")}
+    ${authCloud("Welcome Back!", "Your GitHub map, coding time, electronics savings, parts and projects — one developer hub, synced on web and phone.")}
   </div></div>`;
   const setMsg = (m, good) => { $("#authMsg").innerHTML =
     m ? `<div class="${good?"ok":"err"}" style="margin:12px 0">${esc(m)}</div>` : ""; };
-  const emailOk = v => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v);
-  const switchTab = tab => {
-    if(tab === authTab) return;
-    authTab = tab;
-    const su = tab === "signup";
-    document.querySelector(".auth-tab-thumb").classList.toggle("right", su);
-    document.querySelector(".auth-track").classList.toggle("show-signup", su);
-    document.querySelectorAll("[data-authtab]").forEach(b => {
-      b.classList.toggle("active", b.dataset.authtab === tab);
-      b.setAttribute("aria-selected", b.dataset.authtab === tab); });
-    $("#authSub").textContent = su ? "Create your free account" : "Sign in to your account";
-    $("#cloudTitle").textContent = su ? "Join the Hub!" : "Welcome Back!";
-    $("#authSwitch").innerHTML = su
-      ? `Already have an account? <button type="button" class="text-link" data-switch="signin">Sign in</button>`
-      : `Don't have an account? <button type="button" class="text-link" data-switch="signup">Create</button>`;
-    bindSwitch();
-    setMsg("");
-  };
-  const bindSwitch = () => document.querySelectorAll("[data-switch]").forEach(b =>
-    b.onclick = () => switchTab(b.dataset.switch));
-  bindSwitch();
-  document.querySelectorAll("[data-authtab]").forEach(b =>
-    b.onclick = () => switchTab(b.dataset.authtab));
-  bindEyes();
   $("#remember").onchange = e => {
     try { localStorage.setItem("devhub-remember", e.target.checked ? "yes" : "no"); } catch(err){}
   };
-  let tx = null, ty = null;
-  const card = $("#authCard");
-  card.addEventListener("touchstart", e => { tx = e.touches[0].clientX; ty = e.touches[0].clientY; }, {passive:true});
-  card.addEventListener("touchend", e => {
-    if(tx === null) return;
-    const dx = e.changedTouches[0].clientX - tx, dy = e.changedTouches[0].clientY - ty;
-    tx = ty = null;
-    if(Math.abs(dx) > 60 && Math.abs(dy) < 50)
-      switchTab(dx < 0 ? "signup" : "signin");
-  }, {passive:true});
-  $("#signinForm").onsubmit = async e => { e.preventDefault();
-    const email = $("#siEmail").value.trim(), password = $("#siPassword").value;
-    if(!emailOk(email)) return setMsg("Please type a correct email address.");
-    if(!password) return setMsg("Please type your password.");
-    const done = beginBusy(e.target.querySelector(".auth-btn"), "SIGNING IN…");
-    try {
-      const { error } = await sb.auth.signInWithPassword({ email, password });
-      if(error) setMsg(/not confirmed/i.test(error.message)
-        ? "Your email is not confirmed yet. Open the confirmation link in your inbox (check spam too) \u2014 or tap \u201CResend confirmation email\u201D below."
-        : error.message);
-    } finally { done(); } };
-  $("#signupForm").onsubmit = async e => { e.preventDefault();
-    const name = $("#suName").value.trim();
-    const age = Number($("#suAge").value);
-    const email = $("#suEmail").value.trim();
-    const password = $("#suPassword").value, confirm = $("#suConfirm").value;
-    if(name.length < 2) return setMsg("Please type your name.");
-    if(!Number.isInteger(age) || age < 5 || age > 120) return setMsg("Please type your age (between 5 and 120).");
-    if(!emailOk(email)) return setMsg("Please type a correct email address.");
-    if(password.length < 6) return setMsg("Password must be at least 6 characters.");
-    if(password !== confirm) return setMsg("Passwords do not match. Type them again.");
-    const done = beginBusy(e.target.querySelector(".auth-btn"), "CREATING ACCOUNT…");
-    try {
-      const { data, error } = await sb.auth.signUp({ email, password,
-        options:{ emailRedirectTo: confirmPageUrl(), data:{ name, age } } });
-      if(error) return setMsg(error.message);
-      if(!data.session){ pendingEmail = email; startResendCooldown(); recordEmailSend();
-        renderAuth("Account created! Check your email and tap the confirmation link. It may take a minute \u2014 check spam too. You only confirm once; after that, just sign in here.", true, "signin"); }
-    } finally { done(); } };
-  const paintResend = () => {
-    const btn = $("#resend"); if(!btn) return;
-    const left = Math.ceil((resendCooldownUntil() - Date.now()) / 1000);
-    if(left > 0){ btn.disabled = true; btn.textContent = `Resend email in ${left}s`; }
-    else { btn.disabled = false; btn.textContent = "Resend confirmation email";
-      clearInterval(resendTimer); resendTimer = null; } };
-  paintResend(); paintEmailCounter();
-  if(resendCooldownUntil() > Date.now()) resendTimer = setInterval(paintResend, 500);
-  $("#resend").onclick = async e => {
-    const email = $("#siEmail").value.trim();
-    if(!emailOk(email)) return setMsg("Type your email first, then tap resend.");
-    if(resendCooldownUntil() > Date.now())
-      return setMsg("Please wait a little \u2014 only one confirmation email per minute can be sent. Check your inbox and spam first.");
-    const done = beginBusy(e.currentTarget, "Sending…");
-    try {
-      const { error } = await sb.auth.resend({ type:"signup", email, options:{ emailRedirectTo: confirmPageUrl() } });
-      pendingEmail = email;
-      startResendCooldown(); recordEmailSend(); // one per minute, even if Supabase rate-limits us
-      setMsg(error
-        ? (/rate|limit|seconds/i.test(error.message)
-            ? "Too many emails for now. Wait for the countdown, check spam, then try again."
-            : error.message)
-        : "Confirmation email sent. Open it and tap the link \u2014 it may take a minute, and check spam. You only confirm once.", !error);
-    } finally { done(); paintResend();
-      if(!resendTimer && resendCooldownUntil() > Date.now()) resendTimer = setInterval(paintResend, 500);
-      if(!resendTimer) resendTimer = setInterval(paintResend, 500); } };
-  $("#forgot").onclick = async e => {
-    const email = $("#siEmail").value.trim();
-    if(!emailOk(email)) return setMsg("Type your email first, then tap Forgot password.");
-    const done = beginBusy(e.currentTarget, "Sending…");
-    try {
-      const { error } = await sb.auth.resetPasswordForEmail(email, { redirectTo: webAppUrl() });
-      setMsg(error ? error.message : "Password reset email sent. Open the link in your inbox to set a new password.", !error);
-    } finally { done(); } };
-  $("#googleBtn").onclick = async e => {
-    const done = beginBusy(e.currentTarget, "Opening Google…");
-    try {
-      if(isNativeApp()){
-        /* Open Google in the system browser (Google blocks embedded
-           WebView sign-in); it returns via the app deep link above. */
-        const { data, error } = await sb.auth.signInWithOAuth({ provider:"google",
-          options:{ redirectTo: APP_DEEP_LINK, skipBrowserRedirect:true } });
-        if(error) return setMsg(error.message);
-        const Browser = window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.Browser;
-        if(data && data.url && Browser && Browser.open) await Browser.open({ url: data.url });
-        else if(data && data.url) window.open(data.url, "_system");
-      } else {
-        const { error } = await sb.auth.signInWithOAuth({ provider:"google",
-          options:{ redirectTo: oauthRedirectTo() } });
-        if(error) setMsg(error.message);
-      }
-    } catch(err){ setMsg(err.message || "Google sign-in could not open."); }
-    finally { done(); } };
-  initTilt();
-}
-/* ---------------- reset password page ----------------
-   Shown when the user arrives from the reset email link
-   (type=recovery in the hash, or Supabase PASSWORD_RECOVERY event).
-   The existing redirectTo (origin + pathname) keeps working — no
-   separate reset.html needed. */
-function renderReset(msg, ok){
-  document.title = "Reset password · My Developer Hub";
-  const state = recoveryState;
-  const cloudText = state === "success"
-    ? "All set. Your new password is ready and your hub is just one tap away."
-    : "Choose a new password for your hub. Pick something you will remember, but others cannot guess.";
-  const body =
-    state === "checking" ? `
-      <div class="reset-status" role="status">
-        <span class="reset-spinner" aria-hidden="true"></span>
-        <p class="muted">Checking your reset link…</p>
-      </div>` :
-    state === "success" ? `
-      <div class="reset-status">
-        <span class="reset-check" aria-hidden="true">
-          <svg viewBox="0 0 24 24" fill="none"><path d="m5 12.5 4.5 4.5L19 7.5" stroke="#fff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg>
-        </span>
-        <h2 class="reset-done">Password updated</h2>
-        <p class="muted">You can now use your new password to sign in on web and phone.</p>
-        <button type="button" id="resetContinue" class="auth-btn">CONTINUE TO MY HUB</button>
-      </div>` :
-    state === "error" ? `
-      <div id="resetMsg">${msg?`<div class="err" style="margin:12px 0">${esc(msg)}</div>`:""}</div>
-      <form class="form" id="resetResendForm" novalidate>
-        ${field("mail", `<input type="email" id="resetEmail" autocomplete="email" placeholder="E-mail" aria-label="Email">`)}
-        <button class="auth-btn" type="submit" id="resetResendBtn">EMAIL ME A NEW RESET LINK</button>
-      </form>
-      <p class="auth-switch">Remembered it? <button type="button" class="text-link" id="resetBack">Back to sign in</button></p>` :
-    `
-      <div id="resetMsg" aria-live="polite">${msg?`<div class="${ok?"ok":"err"}" style="margin:12px 0">${esc(msg)}</div>`:""}</div>
-      <form class="form" id="resetForm" novalidate>
-        ${field("lock", `<input type="password" id="newPassword" autocomplete="new-password" placeholder="New password" aria-label="New password">`, "newPassword")}
-        <div class="strength" aria-hidden="true"><span id="strengthBar"></span></div>
-        <p class="strength-hint" id="strengthHint">At least 6 characters. Longer is stronger — mix letters, numbers and symbols.</p>
-        ${field("lock", `<input type="password" id="confirmPassword" autocomplete="new-password" placeholder="Confirm new password" aria-label="Confirm new password">`, "confirmPassword")}
-        <button class="auth-btn" type="submit" id="resetSubmit">SET NEW PASSWORD</button>
-      </form>
-      <p class="auth-switch">Remembered it? <button type="button" class="text-link" id="resetBack">Back to sign in</button></p>`;
-  $("#app").innerHTML = `<div class="center auth-page" id="main" tabindex="-1"><div class="auth-shell" id="authCard">
-    <section class="auth-main reset-main">
-      <div class="logo">My Developer Hub</div>
-      <h1>Reset password</h1>
-      <p class="muted" id="authSub">${state === "success" ? "Your password has been changed"
-        : state === "error" ? "This link did not work" : "Set a new password for your account"}</p>
-      ${body}
-      <p class="muted auth-legal">By using My Developer Hub you agree to our
-        <a href="terms.html">Terms &amp; Conditions</a> and <a href="privacy.html">Privacy Policy</a>.</p>
-    </section>
-    ${authCloud(state === "success" ? "You are in!" : "Almost there!", cloudText)}
-  </div></div>`;
-  bindEyes();
-  initTilt();
-  const setMsg = (m, good) => { const el = $("#resetMsg");
-    if(el) el.innerHTML = m ? `<div class="${good?"ok":"err"}" style="margin:12px 0">${esc(m)}</div>` : ""; };
-  const leaveToSignIn = async () => {
-    recoveryMode = false; recoveryState = "checking"; clearTimeout(recoveryTimer);
-    history.replaceState(null, "", location.pathname + location.search);
-    try { await sb.auth.signOut(); } catch(e){}
-    user = null; renderAuth();
-  };
-  const back = $("#resetBack"); if(back) back.onclick = leaveToSignIn;
-  const cont = $("#resetContinue");
-  if(cont) cont.onclick = () => {
-    recoveryMode = false; recoveryState = "checking";
-    if(user) loadAll(); else renderAuth("Password updated. Sign in with your new password.", true, "signin");
-  };
-  const resendForm = $("#resetResendForm");
-  if(resendForm) resendForm.onsubmit = async e => { e.preventDefault();
-    const email = $("#resetEmail").value.trim();
-    if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))
-      return setMsg("Please type a correct email address.");
-    const done = beginBusy($("#resetResendBtn"), "SENDING…");
-    try {
-      const { error } = await sb.auth.resetPasswordForEmail(email,
-        { redirectTo: webAppUrl() });
-      setMsg(error ? error.message
-        : "New reset link sent. Open the newest email in your inbox — older links stop working.", !error);
-    } finally { done(); }
-  };
-  const form = $("#resetForm");
-  if(form){
-    const pw = $("#newPassword"), cf = $("#confirmPassword");
-    const strength = v => {
-      let score = 0;
-      if(v.length >= 6) score++;
-      if(v.length >= 10) score++;
-      if(/[a-z]/.test(v) && /[A-Z]/.test(v)) score++;
-      if(/\d/.test(v)) score++;
-      if(/[^A-Za-z0-9]/.test(v)) score++;
-      return score; // 0..5
-    };
-    pw.addEventListener("input", () => {
-      const v = pw.value, score = strength(v);
-      const bar = $("#strengthBar"), hint = $("#strengthHint");
-      bar.style.width = (v ? Math.max(12, score/5*100) : 0) + "%";
-      bar.dataset.level = score <= 1 ? "weak" : score <= 3 ? "okay" : "strong";
-      hint.textContent = !v ? "At least 6 characters. Longer is stronger — mix letters, numbers and symbols."
-        : v.length < 6 ? `Too short — ${6 - v.length} more character${6 - v.length === 1 ? "" : "s"} needed.`
-        : score <= 1 ? "Weak password. Add numbers or symbols to make it stronger."
-        : score <= 3 ? "Okay password. Longer with symbols would be even stronger."
-        : "Strong password. Nice one.";
-    });
-    pw.focus();
-    form.onsubmit = async e => { e.preventDefault();
-      if(pw.value.length < 6) return setMsg("Password must be at least 6 characters.");
-      if(pw.value !== cf.value) return setMsg("Passwords do not match. Type them again.");
-      const done = beginBusy($("#resetSubmit"), "SETTING PASSWORD…");
+  document.querySelectorAll("[data-provider]").forEach(btn => {
+    btn.onclick = async e => {
+      const provider = btn.dataset.provider;
+      const label = provider === "google" ? "Google" : provider === "github" ? "GitHub" : "Facebook";
+      const done = beginBusy(e.currentTarget, "Opening " + label + "…");
       try {
-        /* Make sure the recovery session is really there before updating. */
-        const { data } = await sb.auth.getSession();
-        if(!data.session){
-          recoveryState = "error";
-          return renderReset("This reset link is invalid or has expired. Ask for a new one below.");
+        if(isNativeApp()){
+          const { data, error } = await sb.auth.signInWithOAuth({ provider,
+            options:{ redirectTo: APP_DEEP_LINK, skipBrowserRedirect:true } });
+          if(error) return setMsg(error.message);
+          const Browser = window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.Browser;
+          if(data && data.url && Browser && Browser.open) await Browser.open({ url: data.url });
+          else if(data && data.url) window.open(data.url, "_system");
+        } else {
+          const { error } = await sb.auth.signInWithOAuth({ provider,
+            options:{ redirectTo: oauthRedirectTo() } });
+          if(error) setMsg(/not enabled|unsupported|provider/i.test(error.message || "")
+            ? label + " sign-in is not enabled yet. Please use another button for now."
+            : error.message);
         }
-        user = data.session.user;
-        const { error } = await sb.auth.updateUser({ password: pw.value });
-        if(error){
-          if(/session|expired|invalid|token/i.test(error.message || "")){
-            recoveryState = "error";
-            return renderReset("This reset link is invalid or has expired. Ask for a new one below.");
-          }
-          return setMsg(error.message);
-        }
-        recoveryState = "success";
-        history.replaceState(null, "", location.pathname + location.search);
-        renderReset();
-      } finally { done(); }
+      } catch(err){ setMsg(err.message || (label + " sign-in could not open.")); }
+      finally { done(); }
     };
-  }
+  });
+  initTilt();
 }
 
 /* ---------------- data ---------------- */
@@ -1321,8 +987,8 @@ const hrs = sec => { const s2 = Math.max(0, num(sec)), h=s2/3600;
   return h>=1 ? h.toFixed(1)+"h" : Math.round(s2/60)+"m"; };
 
 /* ---------------- final polish round 1 ----------------
-   Onboarding checklist, low-stock alert, coding
-   goal, CSV export. Goal/checklist state lives
+   Onboarding , low-stock alert, coding
+   goal, CSV export. Goal/ state lives
    in localStorage (per user id) so no new database columns are needed. */
 const userKey = base => base + "-" + (user ? user.id : "anon");
 const lsNum = key => { try { const v = Number(localStorage.getItem(userKey(key))); return isFinite(v) && v > 0 ? v : 0; } catch(e){ return 0; } };
@@ -1334,56 +1000,6 @@ window.goFocus = (id, sel) => { go(id);
     if(el){ el.focus({ preventScroll:false }); if(el.select) try { el.select(); } catch(e){} } }, 70); };
 window.refreshMaps = () => { go("dashboard"); loadGitHub(true);
   if(profile.hackatime_key) loadHackatime(null, true); toast("Refreshing maps"); };
-
-/* ---- onboarding checklist (dashboard, new users) ---- */
-function onboardingSteps(){
-  let ghSet = false;
-  try { ghSet = !!(localStorage.getItem("devhub-github") ||
-    (user && user.user_metadata && user.user_metadata.github)); } catch(e){}
-  return [
-    { icon:"github", label:"Connect your GitHub username", hint:"Shows your contribution map",
-      done:ghSet, act:"goFocus('settings','#sgh')" },
-    { icon:"code", label:"Add your Hackatime username or API key", hint:"Shows your coding map",
-      done:!!(profile.hackatime_key || "").trim(), act:"goFocus('settings','#shack')" },
-    { icon:"parts", label:"Add your first part", hint:"ESP32, servo, LED, anything",
-      done:parts.length > 0, act:"goFocus('parts','#pname')" },
-    { icon:"projects", label:"Add your first project", hint:"Track parts and progress",
-      done:projects.length > 0, act:"goFocus('projects','#prname')" },
-    { icon:"activity", label:"Log exercise time", hint:"Minutes build your fitness map",
-      done:fitness.some(f => num(f.exercise_minutes) > 0), act:"goFocus('dashboard','#exQuick')" }
-  ];
-}
-function onboardingCard(){
-  let dismissed = false;
-  try { dismissed = localStorage.getItem(userKey("devhub-onboard-dismissed")) === "yes"; } catch(e){}
-  const steps = onboardingSteps(), doneN = steps.filter(s => s.done).length;
-  if(dismissed || doneN === steps.length) return "";
-  return `<section class="card onboard-card" aria-label="Getting started checklist">
-    <div class="onboard-head">
-      <div><h3>Getting started</h3>
-      <p class="muted">${doneN} of ${steps.length} done — finish these and this card disappears.</p></div>
-      <span class="onboard-ring" aria-hidden="true">${doneN}/${steps.length}</span>
-      <button class="round onboard-x" aria-label="Dismiss getting started checklist"
-        onclick="dismissOnboarding()">${icon("x")}</button>
-    </div>
-    <div class="bar accent onboard-bar" role="progressbar" aria-valuemin="0" aria-valuemax="${steps.length}"
-      aria-valuenow="${doneN}" aria-label="Setup progress"><i style="--p:${doneN / steps.length}"></i></div>
-    <div class="onboard-steps">${steps.map(s => `
-      <button class="onboard-step ${s.done ? "done" : ""}" onclick="${s.act}"
-        aria-label="${esc(s.label)}${s.done ? " (done)" : ""}">
-        <span class="onboard-check" aria-hidden="true">${s.done ? icon("check") : icon(s.icon)}</span>
-        <span class="grow"><span class="name">${esc(s.label)}</span>
-        <span class="muted">${esc(s.hint)}</span></span>
-        <span class="onboard-go" aria-hidden="true">${s.done ? "Done" : "Open"}</span>
-      </button>`).join("")}</div>
-  </section>`;
-}
-window.dismissOnboarding = () => {
-  try { localStorage.setItem(userKey("devhub-onboard-dismissed"), "yes"); } catch(e){}
-  render(); };
-window.resetOnboarding = () => {
-  try { localStorage.removeItem(userKey("devhub-onboard-dismissed")); } catch(e){}
-  toast("Setup checklist is back on the dashboard"); go("dashboard"); };
 
 /* ---- low-stock alert (dashboard) ---- */
 function lowStockItems(){
@@ -1537,6 +1153,10 @@ function render(){
         <button type="button" class="small-btn" data-theme-toggle onclick="toggleTheme()" aria-pressed="false">${icon("moon")} <span data-theme-label>Dark</span></button>
       </header>
       <main id="main" tabindex="-1" class="${switched?"section-anim":""}">${body}</main>
+      <footer class="app-footer" aria-label="Footer">
+        <span>My Developer Hub ${APP_VERSION}</span>
+        <span class="app-footer-links"><a href="privacy.html">Privacy Policy</a><a href="terms.html">Terms &amp; Conditions</a></span>
+      </footer>
     </div>
     <nav class="bottom-nav" aria-label="Primary">${SECTIONS.map(([id,label]) =>
       `<button class="${section===id?"active":""}" onclick="go('${id}')"
@@ -1787,7 +1407,7 @@ function viewDashboard(){
   const ongoing = projects.filter(p=>p.status!=="done");
   const avgProgress = ongoing.length ? Math.round(ongoing.reduce((s,p)=>s+num(p.progress),0)/ongoing.length) : 0;
   const name = githubUsername();
-  return dashboardHero(ongoing) + onboardingCard() + lowStockCard() + `
+  return dashboardHero(ongoing) + lowStockCard() + `
   <div class="grid2 dash-grid">
     <div class="dash-col">
       <div class="panel-h"><h3>GitHub map</h3><span class="muted">Contributions</span></div>
@@ -1797,14 +1417,12 @@ function viewDashboard(){
     </div>
     <div class="dash-col">
       <div class="panel-h"><h3>Overview</h3><span class="muted">Developer hub</span></div>
-      <div class="info-grid">
+      <div class="info-grid overview-grid">
         <button class="hero-dark" onclick="go('bank')" style="grid-row:span 2" aria-label="Electronics savings ${esc(fmt(balance()))}. Open Savings">
           <span class="top"><span class="chip" aria-hidden="true">${icon("bank")}</span>Savings<span class="hero-dark-sub">for electronics</span></span>
           <span class="val" data-count="${balance()}" data-count-key="dash-balance" data-count-format="money">${fmt(balance())}</span></button>
         ${infoCard(icon("parts"),"Parts",stockParts().reduce((s,p)=>s+num(p.quantity),0)+" pcs",Math.min(100,stockParts().length*10),"parts",{v:stockParts().reduce((s,p)=>s+num(p.quantity),0),key:"dash-parts",suffix:" pcs"})}
         ${infoCard(icon("projects"),"Projects",ongoing.length+" ongoing",avgProgress,"projects",{v:ongoing.length,key:"dash-projects",suffix:" ongoing"})}
-        ${infoCard(icon("github"),"GitHub",!name?"Add GitHub":gh&&!gh.error?num(gh.total).toLocaleString()+` <span class="val-unit">contributions</span>`:"Loading",gh&&!gh.error?Math.min(100,num(gh.streak)*10):0,name?"dashboard":"settings")}
-        ${infoCard(icon("code"),"Coding",hacka&&!hacka.error?hrs(hacka.todaySec)+" today":(profile.hackatime_key?"Loading":"Add Hackatime"),hacka&&!hacka.error?Math.min(100,num(hacka.todaySec)/144):0,"settings")}
       </div>
       <p class="muted" style="margin-top:14px">Parts value ${fmt(partsValue())} · ${stockParts().filter(p=>num(p.quantity)===0).length} out of stock</p>
       <div class="panel-h" style="margin-top:20px"><h3>Fitness map</h3><span class="muted">Exercise time</span></div>
@@ -2292,7 +1910,6 @@ function viewSettings(){
           <p class="muted">Your coding goal is saved on this device only, not in your account. Leave the box empty to remove it. Progress shows on the Hackatime map.</p>
           <button class="pill" style="justify-content:center">${icon("target")} Save goal</button>
         </form>
-        <button class="small-btn" style="margin-top:12px" onclick="resetOnboarding()">Show setup checklist again</button></div>
       <div class="card"><div class="panel-h"><h3>Your account</h3></div>
         <p class="ok">Signed in</p>
         <p class="muted" style="margin-top:10px">${esc((user && user.email) || "")} — your hub syncs between the website and the Android app.</p></div>
@@ -2317,10 +1934,10 @@ function viewSettings(){
         <p class="muted" style="margin-top:10px">devhub.seyam.me — share the link; your data stays private to your account.</p></div>
       <div class="card"><div class="panel-h"><h3>Account</h3></div>
         <button class="pill light" style="border:1px solid var(--line)" onclick="signOut(this)">Sign out</button>
-        <p class="muted" style="margin-top:12px"><b>Delete your account:</b> first download a backup above if you want to keep a copy. Then contact the operator via <a href="https://seyam.me" target="_blank" rel="noopener">seyam.me</a> <b>from your account email address</b> and ask for account deletion. Your account, profile, electronics savings, parts, projects and fitness data will be deleted, and you will be signed out everywhere. Coding goal and checklist state saved on this device can be removed any time by clearing site data in your browser. Deleting single entries works right here in the app.</p></div>
+        <p class="muted" style="margin-top:12px"><b>Delete your account:</b> first download a backup above if you want to keep a copy. Then contact the operator via <a href="https://seyam.me" target="_blank" rel="noopener">seyam.me</a> <b>from your account email address</b> and ask for account deletion. Your account, profile, electronics savings, parts, projects and fitness data will be deleted, and you will be signed out everywhere. Coding goal and  state saved on this device can be removed any time by clearing site data in your browser. Deleting single entries works right here in the app.</p></div>
       <div class="card"><div class="panel-h"><h3>About</h3><span class="muted">Version ${APP_VERSION}</span></div>
         <p class="muted">My Developer Hub ${APP_VERSION} · Dashboard, Savings, Parts, Ongoing Projects, Settings.</p>
-        <p class="muted" style="margin-top:8px"><b>What&rsquo;s new in 2.0:</b> dashboard hero summary, getting-started checklist, coding goal, CSV export for savings and parts.</p>
+        <p class="muted" style="margin-top:8px"><b>What&rsquo;s new in 2.0:</b> dashboard hero summary, getting-started , coding goal, CSV export for savings and parts.</p>
         <p class="muted" style="margin-top:8px">Your data is yours: export a full backup or CSV files any time from the Backup card above — keys are never included.</p>
         <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:12px">
           <a class="pill light" style="border:1px solid var(--line);text-decoration:none" href="https://seyam.me" target="_blank" rel="noopener">${icon("external")} Feedback / contact</a>
