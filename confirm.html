@@ -16,7 +16,7 @@
     background:#eceae6;color:#211d2e;
     font-family:system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif}
   .card{position:relative;overflow:hidden;width:min(560px,100%);background:#fff;border-radius:32px;
-    box-shadow:0 28px 70px rgba(76,29,149,.18);text-align:center}
+    box-shadow:0 28px 70px rgba(63,107,74,.18);text-align:center}
   .wave{display:block;width:100%;height:118px}
   .wave.bottom{height:86px;margin-top:8px}
   .drift{animation:drift 9s ease-in-out infinite alternate}
@@ -25,11 +25,11 @@
   .body{padding:6px 34px 30px}
   .logo{display:flex;align-items:center;justify-content:center;gap:9px;font-weight:800;font-size:15px;color:#2b2740}
   .logo i{width:22px;height:22px;border-radius:7px;background:#111;position:relative;flex:none}
-  .logo i::after{content:"";position:absolute;inset:6px;border-radius:50%;background:#8b5cf6}
+  .logo i::after{content:"";position:absolute;inset:6px;border-radius:50%;background:#cfe3b0}
   .badge{width:96px;height:96px;margin:24px auto 6px;border-radius:50%;
-    background:linear-gradient(145deg,#a78bfa,#7c3aed 55%,#5b21b6);
+    background:linear-gradient(145deg,#9cc47e,#cfe3b0 55%,#3f6b4a);
     display:flex;align-items:center;justify-content:center;
-    box-shadow:0 18px 38px rgba(109,40,217,.38);animation:pop .55s cubic-bezier(.2,1.6,.4,1) both}
+    box-shadow:0 18px 38px rgba(99,150,95,.38);animation:pop .55s cubic-bezier(.2,1.6,.4,1) both}
   .badge.error{background:linear-gradient(145deg,#fda4af,#e11d48 60%,#9f1239);box-shadow:0 18px 38px rgba(225,29,72,.30)}
   @keyframes pop{from{transform:scale(.4);opacity:0}to{transform:scale(1);opacity:1}}
   .badge svg{width:52px;height:52px}
@@ -37,20 +37,20 @@
   @keyframes draw{to{stroke-dashoffset:0}}
   h1{margin:16px 0 8px;font-size:clamp(28px,6vw,38px);letter-spacing:-.02em}
   p{margin:0 auto 14px;max-width:42ch;color:#6f6a7d;line-height:1.55;font-size:16px}
-  .count{font-weight:800;color:#6d28d9}
+  .count{font-weight:800;color:#63965f}
   .actions{display:flex;flex-direction:column;align-items:center;gap:12px;margin-top:22px}
   .btn{display:inline-flex;align-items:center;justify-content:center;width:min(320px,100%);
     border:0;border-radius:999px;padding:16px 28px;cursor:pointer;text-decoration:none;
-    background:linear-gradient(90deg,#6d28d9,#9333ea);color:#fff;font-weight:800;
-    letter-spacing:.05em;font-size:15px;box-shadow:0 14px 28px rgba(109,40,217,.32);
+    background:linear-gradient(90deg,#63965f,#9cc47e);color:#fff;font-weight:800;
+    letter-spacing:.05em;font-size:15px;box-shadow:0 14px 28px rgba(99,150,95,.32);
     transition:transform .18s ease,filter .18s ease}
   .btn:hover{transform:translateY(-2px);filter:brightness(1.08)}
   .btn:active{transform:scale(.97)}
-  .btn.light{background:#fff;color:#6d28d9;border:1.5px solid #ddd2f5;box-shadow:0 8px 20px rgba(76,29,149,.08)}
+  .btn.light{background:#fff;color:#63965f;border:1.5px solid rgba(255,255,255,.22);box-shadow:0 8px 20px rgba(63,107,74,.08)}
   .note{font-size:13.5px;color:#948da6;margin:16px auto 0}
-  .progress{width:min(320px,100%);height:6px;margin:18px auto 0;border-radius:999px;background:#efeafd;overflow:hidden}
+  .progress{width:min(320px,100%);height:6px;margin:18px auto 0;border-radius:999px;background:rgba(255,255,255,.10);overflow:hidden}
   .progress i{display:block;height:100%;width:100%;border-radius:999px;
-    background:linear-gradient(90deg,#6d28d9,#a855f7);transform-origin:left}
+    background:linear-gradient(90deg,#63965f,#9cc47e);transform-origin:left}
   @media (max-width:520px){.body{padding:2px 22px 24px}.wave{height:88px}.wave.bottom{height:62px}}
   @media (prefers-reduced-motion:reduce){
     .drift,.drift2,.badge,.check-path{animation:none!important}
@@ -79,7 +79,7 @@ h2::before{background:#cfe8b4!important}
 <main class="card">
   <svg class="wave drift" viewBox="0 0 600 220" preserveAspectRatio="none" aria-hidden="true">
     <defs><linearGradient id="cg1" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0" stop-color="#9333ea"/><stop offset=".55" stop-color="#6d28d9"/><stop offset="1" stop-color="#0e2a1b"/>
+      <stop offset="0" stop-color="#9cc47e"/><stop offset=".55" stop-color="#63965f"/><stop offset="1" stop-color="#0e2a1b"/>
     </linearGradient></defs>
     <path fill="url(#cg1)" d="M0,0 H600 V70 C540,120 500,60 450,95 C405,128 380,75 330,105 C285,132 255,80 205,105 C160,128 130,85 80,100 C45,110 20,95 0,110 Z"/>
   </svg>
@@ -104,7 +104,7 @@ h2::before{background:#cfe8b4!important}
 
   <svg class="wave bottom drift2" viewBox="0 0 600 220" preserveAspectRatio="none" aria-hidden="true">
     <defs><linearGradient id="cg2" x1="0" y1="1" x2="1" y2="0">
-      <stop offset="0" stop-color="#0e2a1b"/><stop offset=".5" stop-color="#6d28d9"/><stop offset="1" stop-color="#9333ea"/>
+      <stop offset="0" stop-color="#0e2a1b"/><stop offset=".5" stop-color="#63965f"/><stop offset="1" stop-color="#9cc47e"/>
     </linearGradient></defs>
     <path fill="url(#cg2)" d="M0,220 H600 V110 C545,70 505,140 455,108 C410,80 382,138 332,112 C288,90 258,142 208,116 C163,94 132,140 82,120 C46,106 20,122 0,108 Z"/>
   </svg>

@@ -1,7 +1,7 @@
 {
   "name": "My Developer Hub",
   "short_name": "DevHub",
-  "description": "GitHub and Hackatime maps, electronics savings, parts and projects in one premium developer hub \u2014 with goals, CSV export and Ctrl+K search.",
+  "description": "GitHub and Hackatime maps, electronics savings, parts and projects in one premium developer hub \u2014 with goals and CSV export.",
   "lang": "en",
   "dir": "ltr",
   "id": ".",

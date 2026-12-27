@@ -14,17 +14,17 @@ body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Inter,Arial,
 .wrap{max-width:820px;margin:0 auto}
 .logo{font-weight:800;font-size:18px;letter-spacing:-.02em;display:flex;align-items:center;gap:8px;margin-bottom:18px}
 .logo i{width:26px;height:26px;border-radius:8px;background:#111;display:inline-block;position:relative}
-.logo i::after{content:"";position:absolute;inset:8px;border-radius:50%;background:#8b5cf6}
+.logo i::after{content:"";position:absolute;inset:8px;border-radius:50%;background:#cfe3b0}
 .card{background:#fff;border-radius:22px;padding:clamp(22px,5vw,44px);box-shadow:0 2px 14px rgba(30,25,15,.05)}
 h1{font-size:clamp(28px,5vw,40px);letter-spacing:-.03em;margin-bottom:8px}
 .updated{color:#8a8782;font-size:14px;margin-bottom:26px}
 h2{font-size:19px;letter-spacing:-.01em;margin:28px 0 10px}
-h2::before{content:"";display:inline-block;width:9px;height:9px;border-radius:50%;background:#8b5cf6;margin-right:9px}
+h2::before{content:"";display:inline-block;width:9px;height:9px;border-radius:50%;background:#cfe3b0;margin-right:9px}
 p,li{font-size:15.5px;line-height:1.65;color:#33302b}
 p{margin-bottom:12px}
 ul{margin:0 0 12px 22px}
 li{margin-bottom:6px}
-a{color:#5b21b6;font-weight:600}
+a{color:#3f6b4a;font-weight:600}
 .back{display:inline-flex;align-items:center;gap:6px;background:#111;color:#fff;text-decoration:none;border-radius:999px;padding:11px 20px;font-weight:700;font-size:14px;min-height:44px;margin-bottom:18px}
 .foot{margin-top:26px;padding-top:18px;border-top:1px solid #e3e0da;color:#8a8782;font-size:13.5px}
 .foot a{color:#8a8782}
@@ -63,17 +63,16 @@ h2::before{background:#cfe8b4!important}
       <li><strong>Electronics savings data:</strong> savings and spending entries you record (amounts, notes, dates) for electronics parts and builds. This is personal tracking only &mdash; the app does not connect to any real bank account.</li>
       <li><strong>Parts and projects:</strong> component names, quantities, prices, part photos you upload (stored with your parts data) or image links, project names, progress, and notes you add.</li>
       <li><strong>Fitness data:</strong> water intake, exercise check-ins, and exercise minutes you log.</li>
-      <li><strong>Developer profiles:</strong> your GitHub username, used to display your public contribution map and repositories. To build that map, your browser or app sends the username to GitHub&rsquo;s public API (api.github.com) and to a public contributions service (github-contributions-api.jogruber.de). Only public GitHub data is requested; no GitHub password or token is ever asked for. The result is cached on your device for up to 6 hours so the map loads fast.</li>
-      <li><strong>Hackatime ID or key (optional):</strong> if you add your Hackatime ID or API key in Settings, it is stored in your own private database row so the app can show your coding time. Your browser or app requests your coding stats directly from Hackatime (hackatime.hackclub.com) &mdash; the ID as part of the request address, or the key as an authorization header. The stats are cached on your device for up to 30 minutes. Your key is never included in backups or shared with anyone else.</li>
+      <li><strong>Developer profiles:</strong> your GitHub username, used to display your public contribution map. To build that map, your browser or app sends the username to a public contributions service (github-contributions-api.jogruber.de). Only public GitHub data is requested; no GitHub password or token is ever asked for. The result is cached on your device for up to 6 hours so the map loads fast.</li>
+      <li><strong>Hackatime ID or key (optional):</strong> if you add your Hackatime ID or API key in Settings, it is kept private in your account so the app can show your coding time. Your browser or app requests your coding stats directly from Hackatime (hackatime.hackclub.com) &mdash; the ID as part of the request address, or the key as an authorization header. The stats are cached on your device for up to 30 minutes. Your key is never included in backups or shared with anyone else.</li>
       <li><strong>On-device-only data:</strong> your savings goal, daily coding goal, getting-started checklist progress, consent confirmation, and map caches are stored only in your browser or app local storage on that device (goals and checklist are kept per account). They are not synced to your account, and clearing site data removes them.</li>
-      <li><strong>Command palette search:</strong> pressing Ctrl+K searches only the data already loaded on your device (your parts, projects, and transaction notes) plus built-in commands. Your search text is never sent anywhere.</li>
     </ul>
 
     <h2>Why we use your data</h2>
     <p>Your data is used only to provide the app&rsquo;s features to you: signing you in, saving and syncing your dashboard, electronics savings, parts, projects, and fitness data between the website and the Android app, and showing your Hackatime coding time if you connected it. We do not use your data for advertising, profiling, or marketing.</p>
 
     <h2>Where your data is stored</h2>
-    <p>Your account and app data are stored and processed by <strong>Supabase</strong> (database and authentication), in the EU region (eu-west-1, Ireland). The website itself is hosted on <strong>GitHub Pages</strong>. If you use the Hackatime feature, your browser or app requests your coding stats directly from Hackatime (hackatime.hackclub.com) using the key you provided.</p>
+    <p>Your account and app data are stored and processed by <strong>Supabase</strong>. The website itself is hosted on <strong>GitHub Pages</strong>. If you use the Hackatime feature, your browser or app requests your coding stats directly from Hackatime (hackatime.hackclub.com) using the key you provided.</p>
     <p>Because the service is operated from Bangladesh and hosted in the EU, your data may be transferred to and processed in countries other than your own. We rely on our providers&rsquo; security measures for those transfers.</p>
 
     <h2>What we never do</h2>
@@ -87,7 +86,7 @@ h2::before{background:#cfe8b4!important}
     <p>The app uses browser local storage (and, in the Android app, equivalent on-device storage) only to keep you signed in, remember your goals and checklist progress on that device, cache your GitHub and Hackatime maps for fast loading, and remember basic app state. No tracking cookies are used, so no cookie-consent banner is required for tracking &mdash; but you can clear site data in your browser at any time, which will sign you out.</p>
 
     <h2>Security</h2>
-    <p>Data is transmitted over encrypted connections (HTTPS). Database access is protected by Row Level Security, meaning each account can only access its own rows. No system is perfectly secure, so please use a strong, unique password.</p>
+    <p>Data is transmitted over encrypted connections (HTTPS). Each account can only access its own data. No system is perfectly secure, so please use a strong, unique password.</p>
 
     <h2>Your rights</h2>
     <p>Depending on where you live (for example under the GDPR in Europe or similar laws elsewhere), you may have rights to access, correct, export, restrict, or delete your personal data. In practice:</p>
@@ -99,7 +98,7 @@ h2::before{background:#cfe8b4!important}
     </ul>
 
     <h2>Data retention</h2>
-    <p>We keep your data while your account exists, so the app can work for you. When you delete entries, they are removed from the database. When you ask for account deletion, your account and associated data are deleted, except any minimal records we must keep to comply with law or resolve disputes.</p>
+    <p>We keep your data while your account exists, so the app can work for you. When you delete entries, they are deleted. When you ask for account deletion, your account and associated data are deleted, except any minimal records we must keep to comply with law or resolve disputes.</p>
 
     <h2>Children</h2>
     <p>My Developer Hub is not directed at children under 13, and we do not knowingly collect data from children under 13. If you are 13&ndash;17 years old, please use the service only with the consent of a parent or guardian where your local law requires it. If you believe a child has provided us data without appropriate consent, contact us via <a href="https://seyam.me">seyam.me</a> and we will delete it.</p>

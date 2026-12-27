@@ -174,9 +174,10 @@ let section = ["dashboard","bank","parts","projects","settings"].includes(reques
 let profile = { name:"", age:null, hackatime_key:"", currency:"$", water_goal_ml:2000 };
 let authTab = requestedTab === "signup" ? "signup" : "signin", lastSection = null, navThumbPos = null;
 let bank = [], parts = [], projects = [], projectParts = [], fitness = [];
-let gh = null; // {total, streak, days:[{date,count,level}], repos:[...]}
+let gh = null; // {total, streak, days:[{date,count,level}]}
 let hacka = null; // {todaySec, days:[{date,sec}]}
 let bankQuery = "", partsQuery = "";
+let openProjectId = null; // project detail view (parts show only inside)
 
 const SECTIONS = [["dashboard","Dashboard"],["bank","Savings"],["parts","Parts"],
   ["projects","Ongoing Projects"],["settings","Settings"]];
@@ -216,11 +217,12 @@ const ICON_PATHS = {
   download:'<path d="M12 4v11M7 11l5 5 5-5M5 20h14"/>',
   target:'<circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="4.8"/><circle cx="12" cy="12" r="1.3" fill="currentColor" stroke="none"/>',
   alert:'<path d="M12 4 3.5 19.5h17Z"/><path d="M12 10v4.5"/><circle cx="12" cy="17.2" r="1" fill="currentColor" stroke="none"/>',
-  keyboard:'<rect x="3" y="6.5" width="18" height="11" rx="2.5"/><path d="M6.5 10h.01M10 10h.01M13.5 10h.01M17 10h.01M7 14h10"/>',
   logout:'<path d="M14 5h3.5A1.5 1.5 0 0 1 19 6.5v11A1.5 1.5 0 0 1 17.5 19H14M10 8l-4 4 4 4M6 12h9"/>',
   moon:'<path d="M20 14.5A8.5 8.5 0 1 1 9.5 4a7 7 0 0 0 10.5 10.5Z"/>',
   leaf:'<path d="M5 19C5 11 10 5.5 19 5c.5 9-4.5 14-12.5 14M5 19c2-5 5-8.5 9.5-11"/>',
-  wallet:'<rect x="3.5" y="6" width="17" height="13" rx="3"/><path d="M3.5 10h17M16.5 14.5h.01"/>'
+  wallet:'<rect x="3.5" y="6" width="17" height="13" rx="3"/><path d="M3.5 10h17M16.5 14.5h.01"/>',
+  chevron:'<path d="m9 5 7 7-7 7"/>',
+  back:'<path d="M19 12H6M11 6l-6 6 6 6"/>'
 };
 const icon = (name, cls) => `<svg class="ic-svg ${cls||""}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICON_PATHS[name]||ICON_PATHS.dashboard}</svg>`;
 
@@ -261,7 +263,7 @@ const reportGlobalError = err => {
   const app = $("#app");
   if(app && app.querySelector(".boot")){
     app.innerHTML = `<div class="center" id="main" tabindex="-1"><div class="auth-card">
-      <div class="logo"><i></i> My Developer Hub</div>
+      <div class="logo">My Developer Hub</div>
       <h1>Something went wrong</h1>
       <p class="muted" style="margin-top:10px">The hub could not finish loading. Check your connection, then try again — your saved data is safe.</p>
       <button class="pill" style="margin-top:16px" onclick="location.reload()">Reload the hub</button>
@@ -346,7 +348,7 @@ document.addEventListener("mouseup", e => { const el = e.target;
   if(el && el._selectOnMouseUp){ el._selectOnMouseUp = false; e.preventDefault();
     try { el.select(); } catch(_){} } });
 
-function fail(e){ console.error(e); toast("Something went wrong. " + (e.message||"Please try again."), "error"); }
+function fail(e){ console.error(e); toast("Something went wrong. Please try again.", "error"); }
 
 /* ---------------- round 3 quality helpers ----------------
    Custom confirm dialog (promise-based, replaces native confirm),
@@ -508,7 +510,6 @@ function beginBusy(btn, label){
 const EMPTY_ICONS = {
   bank:'<circle cx="12" cy="12" r="8.5"/><path d="M12 7.5v9M15 9.2c-.6-.8-1.7-1.2-3-1.2-1.8 0-3 .9-3 2.1 0 2.9 6 1.5 6 4 0 1.2-1.3 2-3 2-1.4 0-2.6-.5-3.2-1.4"/>',
   parts:'<rect x="7" y="7" width="10" height="10" rx="2.5"/><path d="M10 7V4.5M14 7V4.5M10 19.5V17M14 19.5V17M7 10H4.5M7 14H4.5M19.5 10H17M19.5 14H17"/>',
-  needed:'<rect x="6" y="4.5" width="12" height="16" rx="2.5"/><path d="M9.5 4.5a2.5 2.5 0 0 1 5 0M9.5 12l2 2 3.5-4"/>',
   projects:'<path d="M5 19.5v-14A1.5 1.5 0 0 1 6.5 4H11l1.5 2.5H18A1.5 1.5 0 0 1 19.5 8v10A1.5 1.5 0 0 1 18 19.5H6.5A1.5 1.5 0 0 1 5 18Z"/><path d="M12 10v6M9 13h6"/>',
   fitness:'<path d="M3.5 12h4l2-5 4 10 2-5h5"/>',
   search:'<circle cx="11" cy="11" r="6.5"/><path d="m16 16 4.5 4.5"/>'
@@ -526,7 +527,7 @@ const animSigState = {}; // key -> last chart signature (draw-in only on change)
 /* ripple on pill / round / nav / card buttons (transform+opacity only) */
 document.addEventListener("pointerdown", e => {
   if(reducedMotion() || (e.pointerType === "mouse" && e.button !== 0)) return;
-  const el = e.target.closest(".pill,.small-btn,.round,.qty button,.burger,.auth-btn,.google-btn,.nav button,.drawer-panel button,.info,.cmd-btn,.alert-line,.onboard-step,#consentBtn");
+  const el = e.target.closest(".pill,.small-btn,.round,.qty button,.burger,.auth-btn,.google-btn,.nav button,.drawer-panel button,.info,.alert-line,.onboard-step,#consentBtn");
   if(!el || el.disabled) return;
   const r = el.getBoundingClientRect(), d = Math.max(r.width, r.height) * 2;
   const rip = document.createElement("span");
@@ -636,24 +637,18 @@ async function boot(){
 function renderSetup(){
   document.title = "My Developer Hub";
   $("#app").innerHTML = `<div class="center" id="main" tabindex="-1"><div class="auth-card">
-    <div class="logo"><i></i> My Developer Hub</div>
+    <div class="logo">My Developer Hub</div>
     <h1>Almost ready</h1>
-    <p class="muted">This app needs your free Supabase database. It takes about 2 minutes:</p>
-    <ol>
-      <li>Create a free project at <b>supabase.com</b></li>
-      <li>Open <b>SQL Editor</b>, paste <code>supabase/schema.sql</code> from this project, and click <b>Run</b></li>
-      <li>Go to <b>Project Settings → API</b> and copy the <b>Project URL</b> and <b>anon public</b> key</li>
-      <li>Paste them into <code>config.js</code> and reload this page</li>
-    </ol>
-    <p class="muted">The anon key is safe to publish — Row Level Security keeps every user's data private.</p>
+    <p class="muted">This app is not set up yet. Please check back soon.</p>
+    <button class="pill" style="margin-top:16px" onclick="location.reload()">Reload</button>
   </div></div>`;
 }
 const ICON = {
-  mail:'<svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="3" fill="#7c3aed"/><path d="m4 7 8 6 8-6" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>',
-  lock:'<svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><rect x="5" y="10" width="14" height="10" rx="3" fill="#7c3aed"/><path d="M8 10V7a4 4 0 0 1 8 0v3" stroke="#7c3aed" stroke-width="2.4"/><circle cx="12" cy="15" r="2" fill="#fff"/></svg>',
-  user:'<svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="12" cy="8" r="4" fill="#7c3aed"/><path d="M4 20c1.5-3.6 4.5-5 8-5s6.5 1.4 8 5" fill="#7c3aed"/></svg>',
-  cal:'<svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="3" fill="#7c3aed"/><path d="M3 10h18M8 3v4M16 3v4" stroke="#fff" stroke-width="2" stroke-linecap="round"/></svg>',
-  eye:'<svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M2 12s3.5-6 10-6 10 6 10 6-3.5 6-10 6S2 12 2 12Z" stroke="#8a7bb8" stroke-width="1.8"/><circle cx="12" cy="12" r="3" stroke="#8a7bb8" stroke-width="1.8"/></svg>',
+  mail:'<svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="3" fill="var(--accent)"/><path d="m4 7 8 6 8-6" stroke="var(--accent-ink)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+  lock:'<svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><rect x="5" y="10" width="14" height="10" rx="3" fill="var(--accent)"/><path d="M8 10V7a4 4 0 0 1 8 0v3" stroke="var(--accent)" stroke-width="2.4"/><circle cx="12" cy="15" r="2" fill="var(--accent-ink)"/></svg>',
+  user:'<svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="12" cy="8" r="4" fill="var(--accent)"/><path d="M4 20c1.5-3.6 4.5-5 8-5s6.5 1.4 8 5" fill="var(--accent)"/></svg>',
+  cal:'<svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="3" fill="var(--accent)"/><path d="M3 10h18M8 3v4M16 3v4" stroke="var(--accent-ink)" stroke-width="2" stroke-linecap="round"/></svg>',
+  eye:'<svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M2 12s3.5-6 10-6 10 6 10 6-3.5 6-10 6S2 12 2 12Z" stroke="var(--hm3)" stroke-width="1.8"/><circle cx="12" cy="12" r="3" stroke="var(--hm3)" stroke-width="1.8"/></svg>',
   google:'<svg viewBox="0 0 48 48" aria-hidden="true"><path fill="#FFC107" d="M43.6 20.1H42V20H24v8h11.3C33.7 32.7 29.2 36 24 36c-6.6 0-12-5.4-12-12s5.4-12 12-12c3.1 0 5.8 1.2 8 3l5.7-5.7C34.3 6.1 29.3 4 24 4 13 4 4 13 4 24s9 20 20 20 20-9 20-20c0-1.3-.1-2.6-.4-3.9Z"/><path fill="#FF3D00" d="m6.3 14.7 6.6 4.8C14.7 15.1 19 12 24 12c3.1 0 5.8 1.2 8 3l5.7-5.7C34.3 6.1 29.3 4 24 4 16.3 4 9.7 8.3 6.3 14.7Z"/><path fill="#4CAF50" d="M24 44c5.2 0 9.9-2 13.4-5.2l-6.2-5.2C29.2 35.1 26.7 36 24 36c-5.2 0-9.6-3.3-11.3-8l-6.5 5C9.5 39.6 16.2 44 24 44Z"/><path fill="#1976D2" d="M43.6 20.1H42V20H24v8h11.3c-.8 2.2-2.2 4.2-4.1 5.6l6.2 5.2C36.9 39.2 44 34 44 24c0-1.3-.1-2.6-.4-3.9Z"/></svg>'
 };
 const field = (icon, input, eye) => `<div class="field"><span class="field-ic" aria-hidden="true">${ICON[icon]}</span>${input}${eye?`<button type="button" class="eye-btn" data-eye="${eye}" aria-label="Show password" aria-pressed="false">${ICON.eye}</button>`:""}</div>`;
@@ -661,7 +656,7 @@ const field = (icon, input, eye) => `<div class="field"><span class="field-ic" a
 const authCloud = (title, text) => `<aside class="auth-cloud">
       <svg class="cloud-wave cloud-top" viewBox="0 0 600 220" preserveAspectRatio="none" aria-hidden="true">
         <defs><linearGradient id="cg1" x1="0" y1="0" x2="1" y2="1">
-          <stop offset="0" stop-color="#9333ea"/><stop offset=".55" stop-color="#6d28d9"/><stop offset="1" stop-color="#4c1d95"/>
+          <stop offset="0" stop-color="var(--hm3)"/><stop offset=".55" stop-color="var(--hm2)"/><stop offset="1" stop-color="var(--hm1)"/>
         </linearGradient></defs>
         <path fill="url(#cg1)" d="M0,0 H600 V70 C540,120 500,60 450,95 C405,128 380,75 330,105 C285,132 255,80 205,105 C160,128 130,85 80,100 C45,110 20,95 0,110 Z"/>
       </svg>
@@ -671,7 +666,7 @@ const authCloud = (title, text) => `<aside class="auth-cloud">
       </div>
       <svg class="cloud-wave cloud-bottom" viewBox="0 0 600 220" preserveAspectRatio="none" aria-hidden="true">
         <defs><linearGradient id="cg2" x1="0" y1="1" x2="1" y2="0">
-          <stop offset="0" stop-color="#4c1d95"/><stop offset=".5" stop-color="#6d28d9"/><stop offset="1" stop-color="#9333ea"/>
+          <stop offset="0" stop-color="var(--hm1)"/><stop offset=".5" stop-color="var(--hm2)"/><stop offset="1" stop-color="var(--hm3)"/>
         </linearGradient></defs>
         <path fill="url(#cg2)" d="M0,220 H600 V110 C545,70 505,140 455,108 C410,80 382,138 332,112 C288,90 258,142 208,116 C163,94 132,140 82,120 C46,106 20,122 0,108 Z"/>
       </svg>
@@ -693,7 +688,7 @@ function renderAuth(msg, ok, tab){
   document.title = (signup ? "Create account" : "Sign in") + " · My Developer Hub";
   $("#app").innerHTML = `<div class="center auth-page" id="main" tabindex="-1"><div class="auth-shell" id="authCard">
     <section class="auth-main">
-      <div class="logo"><i></i> My Developer Hub</div>
+      <div class="logo">My Developer Hub</div>
       <h1 id="authTitle">${signup ? "Hello!" : "Hello!"}</h1>
       <p class="muted" id="authSub">${signup ? "Create your free account" : "Sign in to your account"}</p>
       <div class="auth-tabs" role="tablist" aria-label="Sign in or sign up">
@@ -821,7 +816,7 @@ function renderAuth(msg, ok, tab){
       startResendCooldown(); recordEmailSend(); // one per minute, even if Supabase rate-limits us
       setMsg(error
         ? (/rate|limit|seconds/i.test(error.message)
-            ? "Too many emails for now \u2014 Supabase allows one per minute. Wait for the countdown, check spam, then try again."
+            ? "Too many emails for now. Wait for the countdown, check spam, then try again."
             : error.message)
         : "Confirmation email sent. Open it and tap the link \u2014 it may take a minute, and check spam. You only confirm once.", !error);
     } finally { done(); paintResend();
@@ -901,7 +896,7 @@ function renderReset(msg, ok){
       <p class="auth-switch">Remembered it? <button type="button" class="text-link" id="resetBack">Back to sign in</button></p>`;
   $("#app").innerHTML = `<div class="center auth-page" id="main" tabindex="-1"><div class="auth-shell" id="authCard">
     <section class="auth-main reset-main">
-      <div class="logo"><i></i> My Developer Hub</div>
+      <div class="logo">My Developer Hub</div>
       <h1>Reset password</h1>
       <p class="muted" id="authSub">${state === "success" ? "Your password has been changed"
         : state === "error" ? "This link did not work" : "Set a new password for your account"}</p>
@@ -1032,8 +1027,8 @@ async function loadAll(){
     loadGitHub();
     if(profile.hackatime_key) loadHackatime();
   }catch(e){ fail(e); $("#app").innerHTML=`<div class="center" id="main" tabindex="-1"><div class="auth-card">
-    <h1>Could not load</h1><p class="muted">Check that you ran <code>supabase/schema.sql</code> in your Supabase project, then reload.</p>
-    <p class="err" style="margin-top:14px">${esc(e.message||e)}</p></div></div>`; }
+    <h1>Could not load</h1><p class="muted">Something went wrong while loading your hub. Check your connection, then try again.</p>
+    <button class="pill" style="margin-top:16px" onclick="location.reload()">Try again</button></div></div>`; }
 }
 const hackaCacheKey = key => { let h = 5381;
   for(let i = 0; i < key.length; i++) h = ((h << 5) + h + key.charCodeAt(i)) >>> 0;
@@ -1064,7 +1059,7 @@ async function loadHackatime(btn, force){
   if(section==="dashboard") render();
 }
 
-/* GitHub contribution map + recent repos: public data, no token.
+/* GitHub contribution map: public data, no token.
    Cached 6h in localStorage; failure shows an honest empty state. */
 async function loadGitHub(force){
   const name = githubUsername(); if(!name) return;
@@ -1076,10 +1071,7 @@ async function loadGitHub(force){
   }
   const done = beginBusy(null, "");
   try {
-    const [cr, rr] = await Promise.all([
-      fetch("https://github-contributions-api.jogruber.de/v4/" + encodeURIComponent(name) + "?y=last"),
-      fetch("https://api.github.com/users/" + encodeURIComponent(name) + "/repos?sort=updated&per_page=6")
-    ]);
+    const cr = await fetch("https://github-contributions-api.jogruber.de/v4/" + encodeURIComponent(name) + "?y=last");
     if(!cr.ok) throw new Error("GitHub " + cr.status);
     const cj = await cr.json();
     const days = (Array.isArray(cj.contributions) ? cj.contributions : []).map(d => ({date:d.date, count:num(d.count), level:num(d.level)}));
@@ -1089,14 +1081,10 @@ async function loadGitHub(force){
       else if(i === days.length - 1) continue; // today may still be empty
       else break;
     }
-    let repos = [];
-    if(rr.ok){ const rj = await rr.json();
-      if(Array.isArray(rj)) repos = rj.map(r => ({name:r.name, stars:num(r.stargazers_count),
-        lang:r.language||"", url:r.html_url, updated:(r.updated_at||"").slice(0,10)})); }
     gh = { total: num((cj.total && (cj.total.lastYear ?? Object.values(cj.total)[0])) || days.reduce((a,d)=>a+d.count,0)),
-           streak: streakN, days, repos, user: name };
+           streak: streakN, days, user: name };
     try { localStorage.setItem(cacheKey, JSON.stringify({at:Date.now(), data:gh})); } catch(e){}
-  } catch(e){ gh = { error:true, days:[], repos:[], user:name }; }
+  } catch(e){ gh = { error:true, days:[], user:name }; }
   done();
   if(section==="dashboard") render();
 }
@@ -1106,8 +1094,8 @@ const hrs = sec => { const s2 = Math.max(0, num(sec)), h=s2/3600;
   return h>=1 ? h.toFixed(1)+"h" : Math.round(s2/60)+"m"; };
 
 /* ---------------- final polish round 1 ----------------
-   Command palette, onboarding checklist, low-stock alert, savings +
-   coding goals, CSV export, shortcuts guide. Goals/checklist state live
+   Onboarding checklist, low-stock alert, savings +
+   coding goals, CSV export. Goals/checklist state live
    in localStorage (per user id) so no new database columns are needed. */
 const userKey = base => base + "-" + (user ? user.id : "anon");
 const lsNum = key => { try { const v = Number(localStorage.getItem(userKey(key))); return isFinite(v) && v > 0 ? v : 0; } catch(e){ return 0; } };
@@ -1115,7 +1103,6 @@ const lsSetNum = (key, v) => { try { if(v > 0) localStorage.setItem(userKey(key)
   else localStorage.removeItem(userKey(key)); } catch(e){} };
 const savingsGoal = () => lsNum("devhub-savings-goal");
 const codingGoalMin = () => lsNum("devhub-coding-goal-min");
-const isTypingTarget = t => !!(t && (t.isContentEditable || /INPUT|TEXTAREA|SELECT/.test(t.tagName || "")));
 window.goFocus = (id, sel) => { go(id);
   setTimeout(() => { const el = sel && $(sel);
     if(el){ el.focus({ preventScroll:false }); if(el.select) try { el.select(); } catch(e){} } }, 70); };
@@ -1153,7 +1140,7 @@ function onboardingCard(){
       <button class="round onboard-x" aria-label="Dismiss getting started checklist"
         onclick="dismissOnboarding()">${icon("x")}</button>
     </div>
-    <div class="bar purple onboard-bar" role="progressbar" aria-valuemin="0" aria-valuemax="${steps.length}"
+    <div class="bar accent onboard-bar" role="progressbar" aria-valuemin="0" aria-valuemax="${steps.length}"
       aria-valuenow="${doneN}" aria-label="Setup progress"><i style="--p:${doneN / steps.length}"></i></div>
     <div class="onboard-steps">${steps.map(s => `
       <button class="onboard-step ${s.done ? "done" : ""}" onclick="${s.act}"
@@ -1174,14 +1161,14 @@ window.resetOnboarding = () => {
 
 /* ---- low-stock alert (dashboard) ---- */
 function lowStockItems(){
-  return parts.filter(p => p.needed || num(p.quantity) <= 1)
-    .sort((a,b) => (!!a.needed === !!b.needed ? num(a.quantity) - num(b.quantity) : a.needed ? 1 : -1));
+  return stockParts().filter(p => num(p.quantity) <= 1)
+    .sort((a,b) => num(a.quantity) - num(b.quantity));
 }
 function lowStockCard(){
   const low = lowStockItems();
   if(!low.length) return "";
   const names = low.slice(0,4).map(p => (p.name || "Part") +
-    (p.needed ? " (needed)" : num(p.quantity) === 0 ? " (out of stock)" : " (1 left)")).join(", ");
+    (num(p.quantity) === 0 ? " (out of stock)" : " (1 left)")).join(", ");
   const more = low.length > 4 ? " and " + (low.length - 4) + " more" : "";
   return `<button class="alert-line" onclick="go('parts')"
     aria-label="Low stock alert: ${esc(names + more)}. Open Parts">
@@ -1198,7 +1185,7 @@ function savingsGoalCard(){
   if(!goal) return `<div class="card goal-card">
     <div class="panel-h"><h3>Electronics savings goal</h3><span class="muted">On this device</span></div>
     <p class="muted">Set a target for your next electronics part or build and watch your savings grow towards it.</p>
-    <button class="pill purple" style="margin-top:14px" onclick="setSavingsGoal()">${icon("target")} Set a goal</button>
+    <button class="pill accent" style="margin-top:14px" onclick="setSavingsGoal()">${icon("target")} Set a goal</button>
   </div>`;
   const pct = Math.max(0, Math.min(100, Math.round(bal / goal * 100)));
   const left = goal - bal, C = 2 * Math.PI * 34;
@@ -1214,7 +1201,7 @@ function savingsGoalCard(){
       <div class="grow">
         <div class="goal-amounts">${fmt(bal)} <span class="muted">of ${fmt(goal)}</span></div>
         <p class="muted">${left > 0 ? fmt(left) + " to go. Keep going." : "Goal reached — nice work."}</p>
-        <div class="bar purple" style="margin-top:10px" role="progressbar" aria-valuemin="0"
+        <div class="bar accent" style="margin-top:10px" role="progressbar" aria-valuemin="0"
           aria-valuemax="100" aria-valuenow="${pct}" aria-label="Electronics savings goal progress">
           <i style="--p:${pct / 100}"></i></div>
         <button class="small-btn" style="margin-top:12px" onclick="setSavingsGoal()">Change goal</button>
@@ -1248,7 +1235,7 @@ function codingGoalStrip(){
     <div class="grow">
       <div class="goal-strip-top"><span>${icon("target")} Daily coding goal</span>
       <b>${todayMin === null ? "—" : todayMin + " / " + goal + " min"}</b></div>
-      <div class="bar purple" role="progressbar" aria-valuemin="0" aria-valuemax="100"
+      <div class="bar accent" role="progressbar" aria-valuemin="0" aria-valuemax="100"
         aria-valuenow="${pct}" aria-label="Daily coding goal progress"><i style="--p:${pct / 100}"></i></div>
       <p class="muted">${todayMin === null ? "Today's time appears when Hackatime loads."
         : pct >= 100 ? "Goal reached today — nice work."
@@ -1285,191 +1272,12 @@ window.exportBankCsv = () => {
       [t.txn_date, t.note || "", num(t.amount) >= 0 ? "add savings" : "spend", num(t.amount)])));
   toast("Savings CSV downloaded"); };
 window.exportPartsCsv = () => {
-  if(!parts.length) return toast("No parts to export yet.", "info");
+  if(!stockParts().length) return toast("No parts to export yet.", "info");
   downloadCsv("developer-hub-parts-" + todayStr() + ".csv",
-    [["name","list","quantity","price_each","total_value"]].concat(parts.map(p =>
-      [p.name, p.needed ? "needed" : "in stock", num(p.quantity), num(p.price),
+    [["name","quantity","price_each","total_value"]].concat(stockParts().map(p =>
+      [p.name, num(p.quantity), num(p.price),
        Number((num(p.quantity) * num(p.price)).toFixed(2))])));
   toast("Parts CSV downloaded"); };
-
-/* ---- command palette (Ctrl/Cmd+K) + shortcuts guide (?) ---- */
-let paletteItemsNow = [], paletteActive = 0, paletteOpener = null, shortcutsOpener = null;
-function paletteCommands(){
-  const cmds = SECTIONS.map(([id,label],i) => ({ icon:id, label:"Go to " + label,
-    hint:"Section · press " + (i + 1), keywords:label.toLowerCase(), run:() => go(id) }));
-  cmds.push(
-    { icon:"plus", label:"Add a part", hint:"Parts", keywords:"new part stock",
-      run:() => goFocus("parts", "#pname") },
-    { icon:"wallet", label:"Add savings", hint:"Savings for electronics", keywords:"deposit money bank savings electronics spend",
-      run:() => goFocus("bank", "#amt") },
-    { icon:"plus", label:"Add a project", hint:"Ongoing Projects", keywords:"new project",
-      run:() => goFocus("projects", "#prname") },
-    { icon:"activity", label:"Add exercise time", hint:"Dashboard fitness map",
-      keywords:"workout minutes fitness", run:() => goFocus("dashboard", "#exQuick") },
-    { icon:"refresh", label:"Refresh maps", hint:"GitHub + Hackatime", keywords:"reload github hackatime",
-      run:() => refreshMaps() },
-    { icon:"download", label:"Export savings CSV", hint:"Savings for electronics", keywords:"download spreadsheet bank savings",
-      run:() => exportBankCsv() },
-    { icon:"download", label:"Export parts CSV", hint:"Parts", keywords:"download spreadsheet",
-      run:() => exportPartsCsv() },
-    { icon:"keyboard", label:"Keyboard shortcuts", hint:"Press ?", keywords:"keys help guide",
-      run:() => openShortcuts() },
-    { icon:"settings", label:"Open Settings", hint:"Profile, goals, backup", keywords:"profile goal",
-      run:() => go("settings") },
-    { icon:"logout", label:"Sign out", hint:"Account", keywords:"logout exit",
-      run:() => signOut(null) }
-  );
-  return cmds;
-}
-function paletteSearch(q){
-  const cmds = paletteCommands();
-  if(!q) return cmds;
-  const out = cmds.filter(c => (c.label + " " + c.keywords).toLowerCase().includes(q));
-  parts.filter(p => String(p.name||"").toLowerCase().includes(q)).slice(0,5).forEach(p => out.push({
-    icon:"parts", label:p.name,
-    hint:"Part · " + (p.needed ? "needed / wishlist" : num(p.quantity) + " in stock"),
-    run:() => { partsQuery = p.name; go("parts"); } }));
-  projects.filter(p => String(p.name||"").toLowerCase().includes(q)).slice(0,5).forEach(p => out.push({
-    icon:"projects", label:p.name,
-    hint:"Project · " + (p.status || "ongoing") + " · " + Math.min(100,Math.max(0,num(p.progress))) + "%",
-    run:() => go("projects") }));
-  bank.filter(t => (t.note || "").toLowerCase().includes(q)).slice(0,5).forEach(t => out.push({
-    icon:"bank", label:t.note,
-    hint:"Savings entry · " + (num(t.amount) >= 0 ? "+" : "−") + fmt(Math.abs(num(t.amount))) +
-      " · " + relDateLabel(t.txn_date),
-    run:() => { bankQuery = t.note; go("bank"); } }));
-  return out.slice(0,14);
-}
-function ensureOverlays(){
-  if($("#cmdOverlay")) return;
-  const host = document.createElement("div");
-  host.innerHTML = `
-  <div id="cmdOverlay" hidden>
-    <div class="cmd-card" role="dialog" aria-modal="true" aria-label="Command palette">
-      <div class="cmd-search">${icon("search")}
-        <input id="cmdInput" type="text" autocomplete="off" spellcheck="false"
-          placeholder="Search parts, projects, savings, or type a command"
-          role="combobox" aria-expanded="true" aria-controls="cmdList"
-          aria-autocomplete="list" aria-label="Command palette search">
-        <kbd>Esc</kbd></div>
-      <div id="cmdList" role="listbox" aria-label="Commands and results"></div>
-      <div class="cmd-foot"><span><kbd>Up</kbd><kbd>Down</kbd> move</span>
-        <span><kbd>Enter</kbd> open</span><span><kbd>Esc</kbd> close</span></div>
-    </div>
-  </div>
-  <div id="keysOverlay" hidden>
-    <div class="cmd-card keys-card" role="dialog" aria-modal="true" aria-labelledby="keysTitle">
-      <div class="keys-head"><h2 id="keysTitle">Keyboard shortcuts</h2>
-        <button class="round" id="keysClose" aria-label="Close keyboard shortcuts">${icon("x")}</button></div>
-      <ul class="shortcut-list keys-list">
-        ${SECTIONS.map(([id,label],i) => `<li><kbd>${i + 1}</kbd><span>${label}</span></li>`).join("")}
-        <li><span class="kbd-pair"><kbd>Ctrl</kbd><kbd>K</kbd></span><span>Command palette (Cmd+K on Mac)</span></li>
-        <li><kbd>?</kbd><span>This shortcuts guide</span></li>
-        <li><span class="kbd-pair"><kbd>Up</kbd><kbd>Down</kbd></span><span>Move in the palette</span></li>
-        <li><kbd>Enter</kbd><span>Open the highlighted result</span></li>
-        <li><kbd>Esc</kbd><span>Close palette or dialog</span></li>
-      </ul>
-      <p class="muted" style="margin-top:14px">Number and ? shortcuts pause while you are typing in a field.</p>
-    </div>
-  </div>`;
-  document.body.appendChild(host);
-  const overlay = $("#cmdOverlay"), input = $("#cmdInput");
-  overlay.addEventListener("click", e => { if(e.target === overlay) closePalette(); });
-  input.addEventListener("input", () => { paletteActive = 0; paintPalette(); });
-  input.addEventListener("keydown", e => {
-    if(e.key === "ArrowDown" || e.key === "ArrowUp"){
-      e.preventDefault();
-      if(!paletteItemsNow.length) return;
-      paletteActive = (paletteActive + (e.key === "ArrowDown" ? 1 : -1) +
-        paletteItemsNow.length) % paletteItemsNow.length;
-      paintPalette();
-    } else if(e.key === "Enter"){
-      e.preventDefault();
-      const item = paletteItemsNow[paletteActive];
-      if(item){ closePalette(false); item.run(); }
-    } else if(e.key === "Escape"){ e.preventDefault(); closePalette(); }
-    else if(e.key === "Tab"){ e.preventDefault(); input.focus(); }
-  });
-  const keys = $("#keysOverlay");
-  keys.addEventListener("click", e => { if(e.target === keys) closeShortcuts(); });
-  $("#keysClose").addEventListener("click", () => closeShortcuts());
-  keys.addEventListener("keydown", e => {
-    if(e.key === "Escape"){ e.preventDefault(); closeShortcuts(); }
-    else if(e.key === "Tab"){ e.preventDefault(); $("#keysClose").focus(); }
-  });
-}
-function paintPalette(){
-  const input = $("#cmdInput"), list = $("#cmdList");
-  if(!input || !list) return;
-  paletteItemsNow = paletteSearch(input.value.trim().toLowerCase());
-  paletteActive = Math.min(paletteActive, Math.max(0, paletteItemsNow.length - 1));
-  list.innerHTML = paletteItemsNow.length ? paletteItemsNow.map((item,i) => `
-    <div class="cmd-item ${i === paletteActive ? "active" : ""}" id="cmd-opt-${i}"
-      role="option" aria-selected="${i === paletteActive}" data-i="${i}">
-      <span class="chip" aria-hidden="true">${icon(item.icon)}</span>
-      <span class="grow"><span class="cmd-label">${esc(item.label)}</span>
-      <span class="cmd-hint">${esc(item.hint)}</span></span>
-      ${i === paletteActive ? '<kbd aria-hidden="true">Enter</kbd>' : ""}
-    </div>`).join("")
-    : `<div class="cmd-empty">Nothing matches. Try a part, project, savings note, or a command like “add”.</div>`;
-  input.setAttribute("aria-activedescendant",
-    paletteItemsNow.length ? "cmd-opt-" + paletteActive : "");
-  list.querySelectorAll(".cmd-item").forEach(el => {
-    el.addEventListener("click", () => { const item = paletteItemsNow[Number(el.dataset.i)];
-      if(item){ closePalette(false); item.run(); } });
-    el.addEventListener("mousemove", () => {
-      if(paletteActive !== Number(el.dataset.i)){ paletteActive = Number(el.dataset.i); paintPalette(); } });
-  });
-  const activeEl = list.querySelector(".cmd-item.active");
-  if(activeEl) activeEl.scrollIntoView({ block:"nearest" });
-}
-const dialogOpen = () => !!($("#confirmOverlay") && !$("#confirmOverlay").hidden) ||
-  !!($("#editOverlay") && !$("#editOverlay").hidden) ||
-  !!($("#consentOverlay") && $("#consentOverlay").classList.contains("show"));
-window.openPalette = () => { if(!user || recoveryMode || dialogOpen()) return;
-  ensureOverlays(); closeShortcuts(false);
-  const overlay = $("#cmdOverlay"), input = $("#cmdInput");
-  if(!overlay.hidden){ closePalette(); return; }
-  paletteOpener = document.activeElement;
-  overlay.hidden = false; input.value = ""; paletteActive = 0;
-  requestAnimationFrame(() => overlay.classList.add("show"));
-  paintPalette(); input.focus(); };
-function closePalette(restore = true){
-  const overlay = $("#cmdOverlay");
-  if(!overlay || overlay.hidden) return;
-  overlay.classList.remove("show"); overlay.hidden = true;
-  if(restore && paletteOpener && paletteOpener.isConnected && paletteOpener.focus)
-    paletteOpener.focus();
-}
-window.openShortcuts = () => { if(!user || recoveryMode || dialogOpen()) return;
-  ensureOverlays(); closePalette(false);
-  const overlay = $("#keysOverlay");
-  shortcutsOpener = document.activeElement;
-  overlay.hidden = false;
-  requestAnimationFrame(() => overlay.classList.add("show"));
-  $("#keysClose").focus(); };
-function closeShortcuts(restore = true){
-  const overlay = $("#keysOverlay");
-  if(!overlay || overlay.hidden) return;
-  overlay.classList.remove("show"); overlay.hidden = true;
-  if(restore && shortcutsOpener && shortcutsOpener.isConnected && shortcutsOpener.focus)
-    shortcutsOpener.focus();
-}
-document.addEventListener("keydown", e => {
-  if(!user || recoveryMode) return;
-  if((e.ctrlKey || e.metaKey) && !e.altKey && (e.key || "").toLowerCase() === "k"){
-    if($("#consentOverlay")?.classList.contains("show")) return;
-    e.preventDefault(); openPalette(); return;
-  }
-  if(e.key === "?" && !e.ctrlKey && !e.metaKey && !e.altKey && !isTypingTarget(e.target)){
-    const cmd = $("#cmdOverlay"), keys = $("#keysOverlay");
-    if((cmd && !cmd.hidden) || (keys && !keys.hidden)) return;
-    if($("#confirmOverlay") && !$("#confirmOverlay").hidden) return;
-    if($("#editOverlay") && !$("#editOverlay").hidden) return;
-    if($("#consentOverlay")?.classList.contains("show")) return;
-    e.preventDefault(); openShortcuts();
-  }
-});
 
 /* ---- dashboard hero ---- */
 function dashboardHero(ongoing){
@@ -1487,7 +1295,7 @@ function dashboardHero(ongoing){
   ];
   return `<section class="dash-hero" aria-label="Dashboard summary">
     <svg class="hero-wave" viewBox="0 0 1200 160" preserveAspectRatio="none" aria-hidden="true">
-      <path d="M0 96 C 220 40, 420 150, 640 104 C 850 60, 1020 130, 1200 84 L1200 160 L0 160 Z" fill="rgba(167,139,250,.16)"/>
+      <path d="M0 96 C 220 40, 420 150, 640 104 C 850 60, 1020 130, 1200 84 L1200 160 L0 160 Z" fill="rgba(156,196,126,.16)"/>
       <path d="M0 126 C 260 82, 460 158, 700 122 C 920 90, 1060 142, 1200 118 L1200 160 L0 160 Z" fill="rgba(255,255,255,.07)"/>
     </svg>
     <div class="hero-top">
@@ -1497,8 +1305,6 @@ function dashboardHero(ongoing){
         <p class="hero-sub">GitHub, Hackatime, electronics savings, parts and projects — one place.</p>
       </div>
       <div class="hero-actions">
-        <button class="hero-btn" onclick="openPalette()" aria-keyshortcuts="Control+K">
-          ${icon("search")}<span>Search</span><kbd>Ctrl K</kbd></button>
         <button class="hero-btn" title="Refresh maps" aria-label="Refresh GitHub and Hackatime"
           onclick="refreshMaps()">${icon("refresh")}<span>Refresh maps</span></button>
       </div>
@@ -1513,14 +1319,12 @@ function dashboardHero(ongoing){
 
 /* ---------------- shell ---------------- */
 function render(){
-  const navBtns = SECTIONS.map(([id,label],i) =>
+  const navBtns = SECTIONS.map(([id,label]) =>
     `<button class="${section===id?"active":""}" data-nav="${id}" onclick="go('${id}')"
-      title="${label} (press ${i+1})" aria-keyshortcuts="${i+1}"${section===id?' aria-current="page"':""}>${icon(id)}<span>${label}</span></button>`).join("");
+      title="${label}"${section===id?' aria-current="page"':""}>${icon(id)}<span>${label}</span></button>`).join("");
   const nav = `<span class="nav-thumb" aria-hidden="true" ${navThumbPos?
     `style="width:${navThumbPos.width}px;transform:translateX(${navThumbPos.left}px);opacity:1"`:""}></span>` + navBtns;
-  const drawerNav = navBtns +
-    `<button class="drawer-extra" onclick="drawerOpen=false;render();openPalette()">${icon("search")}<span>Search / commands</span></button>
-     <button class="drawer-extra" onclick="drawerOpen=false;render();openShortcuts()">${icon("keyboard")}<span>Keyboard shortcuts</span></button>`;
+  const drawerNav = navBtns;
   if(!SECTIONS.some(([id])=>id===section)) section = "dashboard";
   const switched = section !== lastSection;
   const sectionLabel = (SECTIONS.find(([id]) => id === section) || [])[1] || "Dashboard";
@@ -1529,17 +1333,14 @@ function render(){
     settings:viewSettings}[section]();
   $("#app").innerHTML = `
     <div class="drawer ${drawerOpen?"open":""}" onclick="if(event.target===this)toggleDrawer(false)">
-      <div class="drawer-panel" role="dialog" aria-modal="true" aria-label="Menu"><div class="logo" style="margin-bottom:14px"><i></i> My Developer Hub</div>${drawerNav}</div>
+      <div class="drawer-panel" role="dialog" aria-modal="true" aria-label="Menu"><div class="logo" style="margin-bottom:14px">My Developer Hub</div>${drawerNav}</div>
     </div>
     <div class="wrap">
       <header class="topbar">
         <button class="burger" aria-label="Open menu" aria-haspopup="dialog" aria-expanded="${drawerOpen}" onclick="toggleDrawer(true)">${icon("menu")}</button>
-        <div class="logo"><i></i> My Developer Hub</div>
+        <div class="logo">My Developer Hub</div>
         <nav class="nav" aria-label="Primary">${nav}</nav>
         <button class="theme-btn" data-theme-toggle onclick="toggleTheme()" aria-pressed="false" aria-label="Switch to Pure Black dark theme" title="Dark"><span class="theme-ic theme-ic-moon">${icon("moon")}</span><span class="theme-ic theme-ic-leaf">${icon("leaf")}</span><span data-theme-label>Dark</span></button>
-        <button class="cmd-btn" onclick="openPalette()" aria-keyshortcuts="Control+K"
-          aria-label="Open command palette, search everything" title="Search everything (Ctrl+K)">
-          ${icon("search")}<span>Search</span><kbd>Ctrl K</kbd></button>
       </header>
       <main id="main" tabindex="-1" class="${switched?"section-anim":""}">${body}</main>
     </div>
@@ -1550,25 +1351,8 @@ function render(){
   applyTheme(currentTheme(), false);
   positionNavThumb(); initTilt(); initAnimations(switched); wirePartImagePicker(); scrollHeatmapsToEnd();
 }
-window.go = id => { section=id; drawerOpen=false; render();
+window.go = id => { section=id; drawerOpen=false; openProjectId=null; render();
   window.scrollTo({ top:0, behavior: reducedMotion() ? "auto" : "smooth" }); };
-/* keyboard shortcuts: 1-5 switch sections (see Settings for the hint) */
-document.addEventListener("keydown", e => {
-  if(!user || recoveryMode || e.metaKey || e.ctrlKey || e.altKey) return;
-  const i = ["1","2","3","4","5"].indexOf(e.key);
-  if(i < 0) return;
-  const t = e.target;
-  if(t && (t.isContentEditable || /INPUT|TEXTAREA|SELECT/.test(t.tagName))) return;
-  const confirmEl = $("#confirmOverlay");
-  if(confirmEl && !confirmEl.hidden) return; // confirm dialog is open
-  const editEl = $("#editOverlay");
-  if(editEl && !editEl.hidden) return; // edit dialog is open
-  if($("#cmdOverlay") && !$("#cmdOverlay").hidden) return; // command palette is open
-  if($("#keysOverlay") && !$("#keysOverlay").hidden) return; // shortcuts guide is open
-  if($("#consentOverlay")?.classList.contains("show")) return;
-  e.preventDefault();
-  go(SECTIONS[i][0]);
-});
 window.toggleDrawer = open => {
   if(!open && drawerOpen){
     const d = document.querySelector(".drawer");
@@ -1729,7 +1513,7 @@ function githubMap(){
       <span class="streak-chip">${icon("flame")} ${num(gh.streak)} day streak</span></div>
     ${yearHeatmap(cells,"gh","GitHub contributions, last year")}
     <div class="hm-legend"><span>Less</span>${[0,1,2,3,4].map(l=>`<span class="hm-cell lv${l}"></span>`).join("")}<span>More</span>
-      <a class="hm-link" href="https://github.com/${encodeURIComponent(name)}" target="_blank" rel="noopener">@${esc(name)} ${icon("external")}</a></div>`;
+      <span style="margin-left:auto;font-weight:700">@${esc(name)}</span></div>`;
 }
 function hackatimeMap(){
   if(!profile.hackatime_key)
@@ -1792,30 +1576,11 @@ window.addWaterQuick = async (ml, btn) => { const t = fitOn(todayStr());
   const done = beginBusy(btn, "Saving...");
   try { if(await saveFitness({water_ml:Math.max(0,num(t.water_ml)+ml)})) render(); }
   finally { done(); } };
-function reposCard(){
-  if(!githubUsername())
-    return `<p class="muted">Add your GitHub username in Settings to see your recent repositories here.</p>`;
-  if(!gh || gh.error || !gh.repos || !gh.repos.length)
-    return `<p class="muted">${gh && gh.error ? "Repositories could not load right now." : "Loading repositories..."}</p>`;
-  return `<div class="repo-list">${gh.repos.map(r=>`
-    <a class="repo" href="${esc(safeHref(r.url))}" target="_blank" rel="noopener">
-      <span class="chip">${icon("github")}</span>
-      <span class="grow"><span class="name">${esc(r.name)}</span>
-      <span class="muted">${esc(r.lang||"Code")} · updated ${esc(r.updated)}</span></span>
-      <span class="repo-star">${icon("star")} ${num(r.stars)}</span>${icon("external","repo-ext")}
-    </a>`).join("")}</div>`;
-}
 function viewDashboard(){
   const ongoing = projects.filter(p=>p.status!=="done");
   const avgProgress = ongoing.length ? Math.round(ongoing.reduce((s,p)=>s+num(p.progress),0)/ongoing.length) : 0;
   const name = githubUsername();
   return dashboardHero(ongoing) + onboardingCard() + lowStockCard() + `
-  <div class="quick-links" aria-label="Quick links">
-    ${name ? `<a href="https://github.com/${encodeURIComponent(name)}" target="_blank" rel="noopener">${icon("github")} GitHub</a>` : ""}
-    <a href="https://hackatime.hackclub.com" target="_blank" rel="noopener">${icon("code")} Hackatime</a>
-    <a href="https://seyam.me" target="_blank" rel="noopener">${icon("external")} seyam.me</a>
-    <a href="https://devhub.seyam.me" target="_blank" rel="noopener">${icon("dashboard")} devhub</a>
-  </div>
   <div class="grid2 dash-grid">
     <div class="dash-col">
       <div class="panel-h"><h3>GitHub map</h3><span class="muted">Contributions</span></div>
@@ -1836,9 +1601,7 @@ function viewDashboard(){
         ${infoCard(icon("github"),"GitHub",!name?"Add GitHub":gh&&!gh.error?num(gh.total).toLocaleString()+` <span class="val-unit">contributions</span>`:"Loading",gh&&!gh.error?Math.min(100,num(gh.streak)*10):0,name?"dashboard":"settings")}
         ${infoCard(icon("code"),"Coding",hacka&&!hacka.error?hrs(hacka.todaySec)+" today":(profile.hackatime_key?"Loading":"Add Hackatime"),hacka&&!hacka.error?Math.min(100,num(hacka.todaySec)/144):0,"settings")}
       </div>
-      <p class="muted" style="margin-top:14px">Parts value ${fmt(partsValue())} · ${parts.filter(p=>p.needed).length} needed · ${stockParts().filter(p=>num(p.quantity)===0).length} out of stock</p>
-      <div class="panel-h" style="margin-top:20px"><h3>Recent repositories</h3>${name?`<span class="muted">@${esc(name)}</span>`:""}</div>
-      <div class="card repo-card">${reposCard()}</div>
+      <p class="muted" style="margin-top:14px">Parts value ${fmt(partsValue())} · ${stockParts().filter(p=>num(p.quantity)===0).length} out of stock</p>
     </div>
   </div>`;
 }
@@ -1857,9 +1620,9 @@ function viewBank(){
     const W=640,H=180,P=14;
     const xy = pts.map((p,i)=>[P+i*(W-2*P)/Math.max(1,pts.length-1), H-P-((p.v-min)/(max-min||1))*(H-2*P)]);
     chart = `<svg class="bank-chart" data-anim="bank-chart" data-sig="${pts.map(p=>p.v).join(",")}" viewBox="0 0 ${W} ${H}" style="width:100%;height:auto" role="img" aria-label="Electronics savings chart">
-      <polygon class="bank-area" fill="#8b5cf6" points="${xy.map(p=>p.join(",")).join(" ")} ${xy[xy.length-1][0]},${H} ${xy[0][0]},${H}"/>
+      <polygon class="bank-area" fill="var(--accent)" points="${xy.map(p=>p.join(",")).join(" ")} ${xy[xy.length-1][0]},${H} ${xy[0][0]},${H}"/>
       <polyline class="bank-line" pathLength="1" fill="none" stroke="#111" stroke-width="3" stroke-linejoin="round" stroke-linecap="round" points="${xy.map(p=>p.join(",")).join(" ")}"/>
-      ${xy.map((p,i)=>`<circle class="bank-dot" style="--i:${i}" cx="${p[0]}" cy="${p[1]}" r="4" fill="#8b5cf6"><title>${esc(relDateLabel(pts[i].date))} · ${esc(fmt(pts[i].v))}</title></circle>`).join("")}
+      ${xy.map((p,i)=>`<circle class="bank-dot" style="--i:${i}" cx="${p[0]}" cy="${p[1]}" r="4" fill="var(--accent)"><title>${esc(relDateLabel(pts[i].date))} · ${esc(fmt(pts[i].v))}</title></circle>`).join("")}
     </svg><div style="display:flex;justify-content:space-between" class="muted"><span>Low ${fmt(min)}</span><span>High ${fmt(max)}</span></div>`;
   }
   return titleRow("Savings for electronics",
@@ -1958,12 +1721,10 @@ function partItem(p){
   return `<div class="item">
     ${safeImg(p.image_url)?`<img src="${esc(safeImg(p.image_url))}" alt="${esc(p.name)}" loading="lazy" decoding="async" onerror="this.remove()">`:`<span class="chip" aria-hidden="true">${icon("parts")}</span>`}
     <div class="grow"><div class="name">${esc(p.name)}</div>
-    <div class="muted">${fmt(p.price)} each · total ${fmt(num(p.price)*num(p.quantity))}${!p.needed&&num(p.quantity)===0?' · <b style="color:var(--red)">Out of stock</b>':""}</div></div>
-    ${p.needed
-      ? `<button class="small-btn dark" aria-label="Move ${esc(p.name)} to stock" onclick="gotPart('${p.id}',this)">Got it → stock</button>`
-      : `<div class="qty"><button aria-label="Decrease quantity of ${esc(p.name)}" onclick="qtyPart('${p.id}',-1,this)">−</button>
+    <div class="muted">${fmt(p.price)} each · total ${fmt(num(p.price)*num(p.quantity))}${num(p.quantity)===0?' · <b style="color:var(--red)">Out of stock</b>':""}</div></div>
+    <div class="qty"><button aria-label="Decrease quantity of ${esc(p.name)}" onclick="qtyPart('${p.id}',-1,this)">−</button>
          <b style="min-width:28px;text-align:center" aria-label="Quantity ${num(p.quantity)}">${num(p.quantity)}</b>
-         <button aria-label="Increase quantity of ${esc(p.name)}" onclick="qtyPart('${p.id}',1,this)">+</button></div>`}
+         <button aria-label="Increase quantity of ${esc(p.name)}" onclick="qtyPart('${p.id}',1,this)">+</button></div>
     <button class="small-btn" aria-label="Edit part ${esc(p.name)}" onclick="editPart('${p.id}',this)">Edit</button>
     <button class="small-btn danger" aria-label="Delete part ${esc(p.name)}" onclick="delPart('${p.id}',this)">Delete</button>
   </div>`;
@@ -1971,7 +1732,7 @@ function partItem(p){
 function viewParts(){
   const q = partsQuery.toLowerCase();
   const match = p => !q || String(p.name||"").toLowerCase().includes(q);
-  const stock = stockParts().filter(match), needed = parts.filter(p=>p.needed).filter(match);
+  const stock = stockParts().filter(match);
   return titleRow("Parts", `<span class="pill light">${stockParts().reduce((s,p)=>s+num(p.quantity),0)} pcs · ${fmt(partsValue())}</span>
     <button class="pill light export-btn" onclick="exportPartsCsv()">${icon("download")} Export CSV</button>`) + `
   <div class="card">
@@ -1984,20 +1745,16 @@ function viewParts(){
       </div>
       <div class="row">
         <div style="flex:2;min-width:200px">
-          <span style="display:block;font-weight:600;font-size:14px;margin-bottom:6px">Photo (optional)</span>
-          <div id="pdrop" tabindex="0" role="button" aria-label="Upload part photo"
-            style="border:2px dashed #cfc9c0;border-radius:14px;padding:8px 12px;text-align:center;cursor:pointer;background:#faf8f4;transition:border-color .2s,background .2s">
-            <div id="pdropEmpty" style="font-size:14px">${icon("camera")} <b>Tap to upload photo</b> <small style="color:#8a857d">or drag &amp; drop</small></div>
-            <div id="pdropPreview" style="display:none;position:relative">
-              <img id="pimgPreview" alt="Part photo preview" loading="lazy" decoding="async" style="max-height:90px;max-width:100%;border-radius:12px;object-fit:contain">
-              <button type="button" id="pimgRemove" aria-label="Remove photo"
-                style="position:absolute;top:6px;right:6px;width:32px;height:32px;border:0;border-radius:50%;background:#111;color:#fff;font-size:16px;cursor:pointer">${icon("x")}</button>
+          <span class="photo-label">Photo (optional)</span>
+          <div id="pdrop" class="photo-drop" tabindex="0" role="button" aria-label="Upload part photo">
+            <div id="pdropEmpty" class="photo-drop-empty">${icon("camera")} <b>Tap to upload photo</b> <small>or drag &amp; drop</small></div>
+            <div id="pdropPreview" class="photo-drop-preview" style="display:none">
+              <img id="pimgPreview" alt="Part photo preview" loading="lazy" decoding="async">
+              <button type="button" id="pimgRemove" class="photo-remove" aria-label="Remove photo">${icon("x")}</button>
             </div>
           </div>
           <input type="file" id="pfile" accept="image/*" hidden>
         </div>
-        <label style="flex:1;min-width:150px;align-self:flex-start">List<select id="pneeded" style="padding:12px 14px">
-          <option value="0">In stock</option><option value="1">Needed / wishlist</option></select></label>
       </div>
       <button class="pill" style="justify-content:center">Add part</button>
     </form>
@@ -2007,11 +1764,7 @@ function viewParts(){
     oninput="partsQuery=this.value;render();const s=document.querySelector('.search');s.focus();s.setSelectionRange(s.value.length,s.value.length)">
   <div class="list">${stock.length?stock.map(partItem).join(""):(partsQuery
     ? emptyState("search","No matches","No part in stock matches your search.")
-    : emptyState("parts","No parts yet","Add your first part above — ESP32, servo, LED, anything."))}</div>
-  <h2 class="section-h">Needed / wishlist</h2>
-  <div class="list">${needed.length?needed.map(partItem).join(""):(partsQuery
-    ? emptyState("search","No matches","Nothing on your wishlist matches your search.")
-    : emptyState("needed","Nothing needed right now","Parts you want to buy later will wait for you here."))}</div>`;
+    : emptyState("parts","No parts yet","Add your first part above — ESP32, servo, LED, anything."))}</div>`;
 }
 
 /* ---- part photo upload: compress -> Supabase Storage -> public URL,
@@ -2061,8 +1814,8 @@ function wirePartImagePicker(){
   drop.onclick = e => { if(e.target.id !== "pimgRemove") input.click(); };
   drop.onkeydown = e => { if(e.key === "Enter" || e.key === " "){ e.preventDefault(); input.click(); } };
   input.onchange = () => setPendingPartImage(input.files[0]);
-  ["dragover","dragenter"].forEach(ev => drop.addEventListener(ev, e => { e.preventDefault(); drop.style.borderColor="#7c3aed"; drop.style.background="#f3efff"; }));
-  ["dragleave","drop"].forEach(ev => drop.addEventListener(ev, e => { e.preventDefault(); drop.style.borderColor="#cfc9c0"; drop.style.background="#faf8f4"; }));
+  ["dragover","dragenter"].forEach(ev => drop.addEventListener(ev, e => { e.preventDefault(); drop.classList.add("drag-over"); }));
+  ["dragleave","drop"].forEach(ev => drop.addEventListener(ev, e => { e.preventDefault(); drop.classList.remove("drag-over"); }));
   drop.addEventListener("drop", e => setPendingPartImage(e.dataTransfer.files[0]));
   const rm = $("#pimgRemove"); if(rm) rm.onclick = e => { e.stopPropagation(); input.value=""; setPendingPartImage(null); };
 }
@@ -2083,7 +1836,7 @@ window.addPart = async e => {
     const { data, error } = await sb.from("parts").insert({
       name, quantity:Math.max(0,Number($("#pqty").value)||0),
       price:Math.max(0,Number($("#pprice").value)||0),
-      image_url:imageUrl, needed:$("#pneeded").value==="1"}).select().single();
+      image_url:imageUrl, needed:false}).select().single();
     if(error) return fail(error);
     pendingPartImage = null;
     parts.unshift(data);
@@ -2103,20 +1856,11 @@ window.qtyPart = async (id,d,btn) => {
     p.quantity=q; render();
   } finally { group.forEach(b => { b.disabled = false; }); }
 };
-window.gotPart = async (id, btn) => {
-  const p = parts.find(x=>x.id===id); if(!p) return;
-  const done = beginBusy(btn, "Moving…");
-  try {
-    const { error } = await sb.from("parts").update({needed:false, quantity:Math.max(1,num(p.quantity))}).eq("id",id);
-    if(error) return fail(error);
-    p.needed=false; p.quantity=Math.max(1,num(p.quantity)); toast("Moved to stock"); render();
-  } finally { done(); }
-};
 window.editPart = async (id, btn) => {
   const p = parts.find(x=>x.id===id); if(!p) return;
   await editDialog({
     title: "Edit part",
-    hint: p.needed ? "On your needed / wishlist" : num(p.quantity) + " in stock",
+    hint: num(p.quantity) + " in stock",
     fields: [
       { name:"name", label:"Name", value:p.name, required:true, placeholder:"ESP32, servo, LED…" },
       { name:"price", label:"Price each", value:p.price, type:"number", step:"any", inputMode:"decimal",
@@ -2159,60 +1903,80 @@ window.delPart = async (id, btn) => {
 /* ---------------- Projects ---------------- */
 function projectCost(id){ return projectParts.filter(pp=>pp.project_id===id&&!pp.needed)
   .reduce((s,pp)=>s+num(pp.quantity)*num(pp.price),0); }
+const projProgress = pr => Math.min(100,Math.max(0,num(pr.progress)));
+const projStatus = pr => String(pr.status || "ongoing");
+const projDetails = pr => String(pr.description || pr.details || "").trim();
 function viewProjects(){
-  const options = stockParts().map(p=>`<option value="${p.id}">${esc(p.name)} (${num(p.quantity)} in stock)</option>`).join("");
+  const open = openProjectId ? projects.find(pr=>pr.id===openProjectId) : null;
+  if(openProjectId && !open) openProjectId = null;
+  if(open) return viewProjectDetail(open);
+  /* Main page: only name + details summary. Parts live inside each project. */
   return titleRow("Ongoing Projects") + `
   <div class="card"><div class="panel-h"><h3>+ Add project</h3></div>
     <form class="form" onsubmit="addProject(event)"><div class="row">
       <label style="flex:1;min-width:200px">Project name<input type="text" id="prname" required autocomplete="off" placeholder="Otto robot, Pocket AI…"></label>
       <button class="pill" style="align-self:end">Add project</button>
     </div></form></div>
-  <div class="list" style="margin-top:20px">${projects.length ? projects.map(pr=>{
+  <div class="project-grid">${projects.length ? projects.map(pr=>{
     const used = projectParts.filter(pp=>pp.project_id===pr.id&&!pp.needed);
-    const need = projectParts.filter(pp=>pp.project_id===pr.id&&pp.needed);
-    return `<div class="card">
-      <div class="panel-h"><h3>${esc(pr.name)}</h3><span class="muted">${esc(pr.status || "ongoing")} · cost ${fmt(projectCost(pr.id))}</span></div>
-      <label>Progress · ${Math.min(100,Math.max(0,num(pr.progress)))}%
-        <input type="range" min="0" max="100" value="${Math.min(100,Math.max(0,num(pr.progress)))}" aria-label="Progress of ${esc(pr.name)}" onchange="setProgress('${pr.id}',this.value,this)"></label>
-      <div class="bar purple"><i style="--p:${Math.min(100,Math.max(0,num(pr.progress)))/100}"></i></div>
-      <div class="row" style="display:flex;gap:8px;flex-wrap:wrap;margin-top:14px">
-        <button class="small-btn" aria-label="Mark ${esc(pr.name)} ongoing" onclick="setStatus('${pr.id}','ongoing',this)">Ongoing</button>
-        <button class="small-btn" aria-label="Pause ${esc(pr.name)}" onclick="setStatus('${pr.id}','paused',this)">Paused</button>
-        <button class="small-btn dark" aria-label="Mark ${esc(pr.name)} done" onclick="setStatus('${pr.id}','done',this)">Done </button>
-        <button class="small-btn danger" aria-label="Delete project ${esc(pr.name)}" onclick="delProject('${pr.id}',this)">Delete</button>
-      </div>
-      <h4 style="margin:18px 0 8px">Parts used</h4>
-      ${used.length?used.map(pp=>`<div class="item" style="box-shadow:none;background:#f8f6f1">
-        <div class="grow"><span class="name">${esc(pp.name)}</span> <span class="muted">× ${num(pp.quantity)} · ${fmt(num(pp.price)*num(pp.quantity))}</span></div>
-        <button class="small-btn" aria-label="Return ${esc(pp.name)} to stock" onclick="returnPart('${pp.id}',this)">Return to stock</button></div>`).join("")
-        :`<p class="muted">No parts used yet.</p>`}
-      <form class="form" style="margin-top:12px" onsubmit="usePart(event,'${pr.id}')">
-        <div class="row">
-          <label style="flex:2;min-width:180px">Add part from Parts<select id="sel-${pr.id}">${options||'<option value="">No parts in stock</option>'}</select></label>
-          <label style="flex:1;min-width:90px">Qty<input type="number" id="qty-${pr.id}" min="1" inputmode="numeric" autocomplete="off" value="1"></label>
-          <button class="pill" style="align-self:end">Use part</button>
-        </div></form>
-      <h4 style="margin:18px 0 8px">Needed parts</h4>
-      ${need.length?need.map(pp=>`<div class="item" style="box-shadow:none;background:#f8f6f1">
-        <div class="grow"><span class="name">${esc(pp.name)}</span> <span class="muted">× ${num(pp.quantity)}</span></div>
-        <button class="small-btn dark" aria-label="Mark ${esc(pp.name)} as got" onclick="gotProjectPart('${pp.id}',this)">Got it</button>
-        <button class="small-btn danger" aria-label="Remove needed part ${esc(pp.name)}" onclick="delProjectPart('${pp.id}',this)">Remove</button></div>`).join("")
-        :`<p class="muted">Nothing needed.</p>`}
-      <form class="form" style="margin-top:12px" onsubmit="needPart(event,'${pr.id}')">
-        <div class="row">
-          <label style="flex:2;min-width:180px">Needed part name<input type="text" id="need-${pr.id}" required autocomplete="off" placeholder="Battery, motor…"></label>
-          <label style="flex:1;min-width:90px">Qty<input type="number" id="needqty-${pr.id}" min="1" inputmode="numeric" autocomplete="off" value="1"></label>
-          <button class="pill light" style="align-self:end;border:1px solid var(--line)">Add needed</button>
-        </div></form>
-    </div>`;}).join("") : emptyState("projects","No projects yet","Add your first project above and track its parts and progress here.")}
+    const qty = used.reduce((a,pp)=>a+num(pp.quantity),0);
+    const details = projDetails(pr);
+    return `<button type="button" class="card project-card" onclick="openProject('${pr.id}')"
+      aria-label="Open ${esc(pr.name)}">
+      <span class="project-card-top"><span class="chip" aria-hidden="true">${icon("projects")}</span>
+        <span class="project-status">${esc(projStatus(pr))}</span>
+        <span class="project-chev" aria-hidden="true">${icon("chevron")}</span></span>
+      <span class="project-name">${esc(pr.name)}</span>
+      ${details?`<span class="project-details">${esc(details)}</span>`:""}
+      <span class="bar accent"><i style="--p:${projProgress(pr)/100}"></i></span>
+      <span class="project-meta"><span>${projProgress(pr)}% done</span>
+        <span>Cost ${fmt(projectCost(pr.id))}</span>
+        <span>${qty} part${qty===1?"":"s"}</span></span>
+    </button>`;}).join("") : emptyState("projects","No projects yet","Add your first project above. Tap a project to see and add its parts.")}
   </div>`;
 }
+function viewProjectDetail(pr){
+  const options = stockParts().map(p=>`<option value="${p.id}">${esc(p.name)} (${num(p.quantity)} in stock)</option>`).join("");
+  const used = projectParts.filter(pp=>pp.project_id===pr.id&&!pp.needed);
+  const details = projDetails(pr);
+  return `<div class="title-row project-detail-head">
+      <button type="button" class="pill light back-btn" onclick="closeProject()">${icon("back")} Projects</button>
+    </div>
+  <div class="card">
+    <div class="panel-h"><h3>${esc(pr.name)}</h3><span class="muted">${esc(projStatus(pr))} · cost ${fmt(projectCost(pr.id))}</span></div>
+    ${details?`<p class="muted project-details-full">${esc(details)}</p>`:""}
+    <label>Progress · ${projProgress(pr)}%
+      <input type="range" min="0" max="100" value="${projProgress(pr)}" aria-label="Progress of ${esc(pr.name)}" onchange="setProgress('${pr.id}',this.value,this)"></label>
+    <div class="bar accent"><i style="--p:${projProgress(pr)/100}"></i></div>
+    <div class="row" style="display:flex;gap:8px;flex-wrap:wrap;margin-top:14px">
+      <button class="small-btn" aria-label="Mark ${esc(pr.name)} ongoing" onclick="setStatus('${pr.id}','ongoing',this)">Ongoing</button>
+      <button class="small-btn" aria-label="Pause ${esc(pr.name)}" onclick="setStatus('${pr.id}','paused',this)">Paused</button>
+      <button class="small-btn dark" aria-label="Mark ${esc(pr.name)} done" onclick="setStatus('${pr.id}','done',this)">Done</button>
+      <button class="small-btn danger" aria-label="Delete project ${esc(pr.name)}" onclick="delProject('${pr.id}',this)">Delete</button>
+    </div>
+    <h4 style="margin:18px 0 8px">Parts used</h4>
+    ${used.length?used.map(pp=>`<div class="item project-part-item">
+      <div class="grow"><span class="name">${esc(pp.name)}</span> <span class="muted">× ${num(pp.quantity)} · ${fmt(num(pp.price)*num(pp.quantity))}</span></div>
+      <button class="small-btn" aria-label="Return ${esc(pp.name)} to stock" onclick="returnPart('${pp.id}',this)">Return to stock</button></div>`).join("")
+      :`<p class="muted">No parts used yet. Add one from your Parts stock below.</p>`}
+    <form class="form" style="margin-top:12px" onsubmit="usePart(event,'${pr.id}')">
+      <div class="row">
+        <label style="flex:2;min-width:180px">Add part from Parts<select id="sel-${pr.id}">${options||'<option value="">No parts in stock</option>'}</select></label>
+        <label style="flex:1;min-width:90px">Qty<input type="number" id="qty-${pr.id}" min="1" inputmode="numeric" autocomplete="off" value="1"></label>
+        <button class="pill" style="align-self:end">Use part</button>
+      </div></form>
+  </div>`;
+}
+window.openProject = id => { openProjectId=id; render();
+  window.scrollTo({ top:0, behavior: reducedMotion() ? "auto" : "smooth" }); };
+window.closeProject = () => { openProjectId=null; render();
+  window.scrollTo({ top:0, behavior: reducedMotion() ? "auto" : "smooth" }); };
 window.addProject = async e => { e.preventDefault();
   const name=$("#prname").value.trim(); if(!name) return;
   const done=beginBusy(e.submitter,"Adding…");
   try {
     const {data,error}=await sb.from("projects").insert({name}).select().single();
-    if(error) return fail(error); projects.unshift(data); toast("Project added"); render();
+    if(error) return fail(error); projects.unshift(data); openProjectId=data.id; toast("Project added"); render();
   } finally { done(); } };
 window.setProgress = async (id,v,el) => { const pr=projects.find(p=>p.id===id);
   if(el) el.disabled=true;
@@ -2236,7 +2000,7 @@ window.delProject = async (id,btn) => {
   try {
     const {error}=await sb.from("projects").delete().eq("id",id);
     if(error) return fail(error);
-    projects=projects.filter(p=>p.id!==id); projectParts=projectParts.filter(pp=>pp.project_id!==id);
+    projects=projects.filter(p=>p.id!==id); projectParts=projectParts.filter(pp=>pp.project_id!==id); if(openProjectId===id) openProjectId=null;
     toast("Deleted"); render();
   } finally { done(); } };
 window.usePart = async (e,projectId) => { e.preventDefault();
@@ -2262,27 +2026,6 @@ window.returnPart = async (id,btn) => { const pp=projectParts.find(x=>x.id===id)
       const up = await sb.from("parts").update({quantity:back}).eq("id",part.id);
       if(up.error) return fail(up.error); part.quantity=back; }
     projectParts=projectParts.filter(x=>x.id!==id); toast("Returned to stock"); render();
-  } finally { done(); } };
-window.needPart = async (e,projectId) => { e.preventDefault();
-  const name=$("#need-"+projectId).value.trim(); if(!name) return;
-  const qty=Math.max(1,Number($("#needqty-"+projectId).value)||1);
-  const done=beginBusy(e.submitter,"Adding…");
-  try {
-    const {data,error}=await sb.from("project_parts").insert(
-      {project_id:projectId,name,quantity:qty,needed:true}).select().single();
-    if(error) return fail(error); projectParts.push(data); render();
-  } finally { done(); } };
-window.gotProjectPart = async (id,btn) => { const pp=projectParts.find(x=>x.id===id); if(!pp) return;
-  const done=beginBusy(btn,"Saving…");
-  try {
-    const {error}=await sb.from("project_parts").update({needed:false}).eq("id",id);
-    if(error) return fail(error); pp.needed=false; toast("Nice, got it!"); render();
-  } finally { done(); } };
-window.delProjectPart = async (id,btn) => {
-  const done=beginBusy(btn,"Removing…");
-  try {
-    const {error}=await sb.from("project_parts").delete().eq("id",id);
-    if(error) return fail(error); projectParts=projectParts.filter(x=>x.id!==id); render();
   } finally { done(); } };
 
 /* ---------------- Fitness ---------------- */
@@ -2313,7 +2056,7 @@ function viewSettings(){
         <label>Hackatime ID or API key
           <input type="password" id="shack" autocomplete="off" value="${esc(profile.hackatime_key||"")}" placeholder="Paste ID or key (stays private)">
         </label>
-        <p class="muted">Your Hackatime key is stored in your own database row and is never included in backups.</p>
+        <p class="muted">Your Hackatime key stays private in your account and is never included in backups.</p>
         <button class="pill" style="justify-content:center">Save settings</button>
       </form></div>
     <div style="display:grid;gap:18px">
@@ -2336,9 +2079,9 @@ function viewSettings(){
           <button class="pill" style="justify-content:center">${icon("target")} Save goals</button>
         </form>
         <button class="small-btn" style="margin-top:12px" onclick="resetOnboarding()">Show setup checklist again</button></div>
-      <div class="card"><div class="panel-h"><h3>Database</h3></div>
-        <p class="ok">Connected to Supabase</p>
-        <p class="muted" style="margin-top:10px">Signed in as ${esc((user && user.email) || "")}. Your data syncs between the website and the Android app.</p></div>
+      <div class="card"><div class="panel-h"><h3>Your account</h3></div>
+        <p class="ok">Signed in</p>
+        <p class="muted" style="margin-top:10px">${esc((user && user.email) || "")} — your hub syncs between the website and the Android app.</p></div>
       <div class="card"><div class="panel-h"><h3>Backup</h3></div>
         <div style="display:flex;gap:8px;flex-wrap:wrap">
           <button class="pill" onclick="exportBackup()">Download backup</button>
@@ -2358,20 +2101,12 @@ function viewSettings(){
         </div>
         <p class="muted" id="installHint" style="margin-top:10px" ${installHint ? "" : "hidden"}>${installHint}</p>
         <p class="muted" style="margin-top:10px">devhub.seyam.me — share the link; your data stays private to your account.</p></div>
-      <div class="card"><div class="panel-h"><h3>Keyboard shortcuts</h3></div>
-        <ul class="shortcut-list">
-          ${SECTIONS.map(([id,label],i)=>`<li><kbd>${i+1}</kbd><span>${label}</span></li>`).join("")}
-          <li><span class="kbd-pair"><kbd>Ctrl</kbd><kbd>K</kbd></span><span>Command palette</span></li>
-          <li><kbd>?</kbd><span>Shortcuts guide</span></li>
-        </ul>
-        <p class="muted" style="margin-top:10px">Press a number key to switch sections, Ctrl+K (Cmd+K on Mac) to search everything. Shortcuts pause while you are typing.</p>
-        <button class="pill light" style="border:1px solid var(--line);margin-top:12px" onclick="openShortcuts()">${icon("keyboard")} Open shortcuts guide</button></div>
       <div class="card"><div class="panel-h"><h3>Account</h3></div>
         <button class="pill light" style="border:1px solid var(--line)" onclick="signOut(this)">Sign out</button>
         <p class="muted" style="margin-top:12px"><b>Delete your account:</b> first download a backup above if you want to keep a copy. Then contact the operator via <a href="https://seyam.me" target="_blank" rel="noopener">seyam.me</a> <b>from your account email address</b> and ask for account deletion. Your account, profile, electronics savings, parts, projects and fitness data will be deleted, and you will be signed out everywhere. Goals and checklist state saved on this device can be removed any time by clearing site data in your browser. Deleting single entries works right here in the app.</p></div>
       <div class="card"><div class="panel-h"><h3>About</h3><span class="muted">Version ${APP_VERSION}</span></div>
         <p class="muted">My Developer Hub ${APP_VERSION} · Dashboard, Savings, Parts, Ongoing Projects, Settings.</p>
-        <p class="muted" style="margin-top:8px"><b>What&rsquo;s new in 2.0:</b> dashboard hero summary, Ctrl+K command palette, getting-started checklist, savings and coding goals, CSV export for savings and parts, and a keyboard shortcuts guide (press ?).</p>
+        <p class="muted" style="margin-top:8px"><b>What&rsquo;s new in 2.0:</b> dashboard hero summary, getting-started checklist, savings and coding goals, CSV export for savings and parts.</p>
         <p class="muted" style="margin-top:8px">Your data is yours: export a full backup or CSV files any time from the Backup card above — keys are never included.</p>
         <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:12px">
           <a class="pill light" style="border:1px solid var(--line);text-decoration:none" href="https://seyam.me" target="_blank" rel="noopener">${icon("external")} Feedback / contact</a>
@@ -2402,7 +2137,6 @@ window.saveSettings = async e => { e.preventDefault();
 window.signOut = async btn => {
   const done=beginBusy(btn,"Signing out…");
   try { await sb.auth.signOut(); } finally { done(); }
-  closePalette(false); closeShortcuts(false);
   bank=[]; parts=[]; projects=[]; projectParts=[]; fitness=[];
   gh=null; hacka=null; bankQuery=""; partsQuery=""; drawerOpen=false; section="dashboard";
   profile={ name:"", age:null, hackatime_key:"", currency:"$", water_goal_ml:2000 }; };
