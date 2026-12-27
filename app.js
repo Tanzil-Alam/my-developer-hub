@@ -1,6 +1,6 @@
 "use strict";
 /* My Developer Hub — vanilla JS + Supabase */
-const APP_VERSION = "2.0.4";
+const APP_VERSION = "2.0.5";
 const $ = (s, el) => (el || document).querySelector(s);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const cfg = window.APP_CONFIG || {};
@@ -176,6 +176,17 @@ let authTab = requestedTab === "signup" ? "signup" : "signin", lastSection = nul
 let bank = [], parts = [], projects = [], projectParts = [], fitness = [];
 let gh = null; // {total, streak, days:[{date,count,level}]}
 let hacka = null; // {todaySec, days:[{date,sec}]}
+/* Maps auto-refresh: GitHub + Hackatime every 5 minutes while the
+   dashboard is open. Cache TTL is also 5 minutes (was GitHub 6h /
+   Hackatime 30m, which is why numbers looked frozen). */
+const MAPS_TTL_MS = 5 * 60000;
+let ghUpdatedAt = 0, hackaUpdatedAt = 0, mapsTimer = null;
+let ghLoading = null, hackaLoading = null, mapsListenersOn = false;
+const mapsUpdatedAt = () => Math.max(ghUpdatedAt, hackaUpdatedAt);
+const mapsUpdatedLabel = () => { const at = mapsUpdatedAt(); if(!at) return "";
+  const d = new Date(at);
+  return "Updated " + String(d.getHours()).padStart(2,"0") + ":" +
+    String(d.getMinutes()).padStart(2,"0"); };
 let bankQuery = "", partsQuery = "";
 let openProjectId = null; // project detail view (parts show only inside)
 
@@ -607,7 +618,7 @@ async function boot(){
         try { history.replaceState(null, "", location.pathname); } catch(e){}
         setTimeout(()=>toast("Email confirmed \u2014 welcome!"), 500); }
       loadAll();
-    } else renderAuth(confirmLinkError || undefined);
+    } else { stopMapsAutoRefresh(); renderAuth(confirmLinkError || undefined); }
   });
   if(recoveryMode){
     renderReset(recoveryState === "error"
@@ -1060,17 +1071,20 @@ async function loadAll(){
   if(failed.length) toast(failed.join(", ") + " could not load \u2014 showing the rest of your hub", true);
   try{ loadGitHub(); }catch(e){ console.error(e); }
   if(profile.hackatime_key) try{ loadHackatime(); }catch(e){ console.error(e); }
+  startMapsAutoRefresh();
 }
 const hackaCacheKey = key => { let h = 5381;
   for(let i = 0; i < key.length; i++) h = ((h << 5) + h + key.charCodeAt(i)) >>> 0;
   return "devhub-hacka-" + h.toString(36); };
 async function loadHackatime(btn, force){
   const key = (profile.hackatime_key||"").trim(); if(!key) return;
+  if(hackaLoading && !btn) return hackaLoading;
   if(!force && !btn){
     try { const c = JSON.parse(localStorage.getItem(hackaCacheKey(key)) || "null");
-      if(c && c.data && Array.isArray(c.data.days) && Date.now() - c.at < 30*60000){ hacka = c.data;
-        if(section==="dashboard") render(); return; } } catch(e){}
+      if(c && c.data && Array.isArray(c.data.days) && Date.now() - c.at < MAPS_TTL_MS){ hacka = c.data;
+        hackaUpdatedAt = c.at; if(section==="dashboard") render(); return; } } catch(e){}
   }
+  hackaLoading = (async () => {
   const done = beginBusy(btn, btn && btn.classList.contains("round") ? "" : "Loading…");
   try{
     const isKey = key.length > 20;
@@ -1083,23 +1097,29 @@ async function loadHackatime(btn, force){
     const days = (Array.isArray(d.days) ? d.days : []).slice(-28).map(x=>({date:x.date, sec:num(x.total_seconds)}));
     const langs = (Array.isArray(d.languages) ? d.languages : []).slice(0,4).map(l=>({name:l.name, sec:num(l.total_seconds)})).filter(l=>l.sec>0);
     hacka = { todaySec: num(d.total_seconds_today ?? (days.length?days[days.length-1].sec:0)), days, langs };
+    hackaUpdatedAt = Date.now();
     try { localStorage.setItem(hackaCacheKey(key),
-      JSON.stringify({at:Date.now(), data:hacka})); } catch(e){}
+      JSON.stringify({at:hackaUpdatedAt, data:hacka})); } catch(e){}
   }catch(e){ hacka = { error:true, days:[] }; }
   done();
   if(section==="dashboard") render();
+  })();
+  try { return await hackaLoading; } finally { hackaLoading = null; }
 }
 
 /* GitHub contribution map: public data, no token.
-   Cached 6h in localStorage; failure shows an honest empty state. */
+   Cached 5 minutes in localStorage; failure shows an honest empty state. */
 async function loadGitHub(force){
   const name = githubUsername(); if(!name) return;
+  if(ghLoading) return ghLoading;
   const cacheKey = "devhub-gh-" + name.toLowerCase();
   if(!force){
     try { const c = JSON.parse(localStorage.getItem(cacheKey) || "null");
-      if(c && c.data && Array.isArray(c.data.days) && Date.now() - c.at < 6*3600000){ gh = c.data; if(section==="dashboard") render(); return; }
+      if(c && c.data && Array.isArray(c.data.days) && Date.now() - c.at < MAPS_TTL_MS){ gh = c.data;
+        ghUpdatedAt = c.at; if(section==="dashboard") render(); return; }
     } catch(e){}
   }
+  ghLoading = (async () => {
   const done = beginBusy(null, "");
   try {
     const cr = await fetch("https://github-contributions-api.jogruber.de/v4/" + encodeURIComponent(name) + "?y=last");
@@ -1114,10 +1134,41 @@ async function loadGitHub(force){
     }
     gh = { total: num((cj.total && (cj.total.lastYear ?? Object.values(cj.total)[0])) || days.reduce((a,d)=>a+d.count,0)),
            streak: streakN, days, user: name };
-    try { localStorage.setItem(cacheKey, JSON.stringify({at:Date.now(), data:gh})); } catch(e){}
+    ghUpdatedAt = Date.now();
+    try { localStorage.setItem(cacheKey, JSON.stringify({at:ghUpdatedAt, data:gh})); } catch(e){}
   } catch(e){ gh = { error:true, days:[], user:name }; }
   done();
   if(section==="dashboard") render();
+  })();
+  try { return await ghLoading; } finally { ghLoading = null; }
+}
+
+/* ---- maps auto-refresh (5 min, dashboard only, paused when hidden) ---- */
+function refreshMapsNow(force){
+  if(!user || document.hidden) return;
+  loadGitHub(force);
+  if(profile.hackatime_key) loadHackatime(null, force);
+}
+function mapsStale(){ return Date.now() - mapsUpdatedAt() >= MAPS_TTL_MS; }
+function startMapsAutoRefresh(){
+  if(!mapsListenersOn){
+    mapsListenersOn = true;
+    document.addEventListener("visibilitychange", () => {
+      if(!document.hidden && user && section === "dashboard" && mapsStale())
+        refreshMapsNow(true);
+    });
+    window.addEventListener("focus", () => {
+      if(user && section === "dashboard" && mapsStale()) refreshMapsNow(true);
+    });
+  }
+  if(mapsTimer) return; // never duplicate timers
+  mapsTimer = setInterval(() => {
+    if(document.hidden || !user || section !== "dashboard") return;
+    refreshMapsNow(true);
+  }, MAPS_TTL_MS);
+}
+function stopMapsAutoRefresh(){
+  if(mapsTimer){ clearInterval(mapsTimer); mapsTimer = null; }
 }
 window.refreshGitHub = btn => { const d = beginBusy(btn, ""); loadGitHub(true).finally(d); };
 
@@ -1287,6 +1338,7 @@ function dashboardHero(ongoing){
       <div class="hero-actions">
         <button class="hero-btn" title="Refresh maps" aria-label="Refresh GitHub and Hackatime"
           onclick="refreshMaps()">${icon("refresh")}<span>Refresh maps</span></button>
+        ${mapsUpdatedLabel() ? `<span class="maps-updated" aria-live="polite">${esc(mapsUpdatedLabel())}</span>` : ""}
       </div>
     </div>
     <div class="hero-stats">${stats.map(s => `
@@ -1349,6 +1401,7 @@ function render(){
   positionNavThumb(); initTilt(); initAnimations(switched); wirePartImagePicker(); scrollHeatmapsToEnd();
 }
 window.go = id => { section=id; drawerOpen=false; openProjectId=null; render();
+  if(id === "dashboard" && user && mapsStale()) refreshMapsNow(true);
   window.scrollTo({ top:0, behavior: reducedMotion() ? "auto" : "smooth" }); };
 window.toggleDrawer = open => {
   if(!open && drawerOpen){
@@ -2136,13 +2189,14 @@ window.saveSettings = async e => { e.preventDefault();
     try { localStorage.setItem("devhub-github", ghName); } catch(e){}
     try { await sb.auth.updateUser({ data:{ github: ghName } }); } catch(e){}
     toast("Settings saved");
-    hacka=null; gh=null; loadGitHub(true); if(profile.hackatime_key) loadHackatime(null, true); render();
+    hacka=null; gh=null; ghUpdatedAt=0; hackaUpdatedAt=0; loadGitHub(true); if(profile.hackatime_key) loadHackatime(null, true); render();
   } finally { done(); } };
 window.signOut = async btn => {
   const done=beginBusy(btn,"Signing out…");
   try { await sb.auth.signOut(); } finally { done(); }
   bank=[]; parts=[]; projects=[]; projectParts=[]; fitness=[];
-  gh=null; hacka=null; bankQuery=""; partsQuery=""; drawerOpen=false; section="dashboard";
+  stopMapsAutoRefresh(); gh=null; hacka=null; ghUpdatedAt=0; hackaUpdatedAt=0;
+  bankQuery=""; partsQuery=""; drawerOpen=false; section="dashboard";
   profile={ name:"", age:null, hackatime_key:"", currency:"$", water_goal_ml:2000 }; };
 window.exportBackup = () => {
   const data={version:1,exported_at:new Date().toISOString(),
