@@ -2313,3 +2313,9 @@ html{scrollbar-width:thin;scrollbar-color:var(--scroll-color)}
   }
   .settings-grid>.card{margin:0!important;width:auto}
 }
+
+/* v2.1.3 heatmap current-day marker (auto-scrolled to center) */
+.hm-cell.hm-today{outline:2px solid var(--accent);outline-offset:1px;position:relative;z-index:1}
+.heatmap-scroll{scroll-behavior:auto}
+/* side padding lets Jan/Dec/March truly center in the viewport */
+.hm-year-scroll{padding-left:calc(50% - 40px);padding-right:calc(50% - 40px)}
