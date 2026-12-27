@@ -2094,3 +2094,7 @@ input::placeholder,textarea::placeholder,.field input::placeholder{
   .chip,.streak-chip,.lang-chip,.project-status,.onboard-step,.alert-line{background:var(--card-solid)!important}
   .pill:not(.light):disabled,.auth-btn:disabled{background:var(--accent)!important}
 }
+
+/* resilient-load fix: primary pill always accent bg + accent-ink text */
+.pill:not(.light){background:var(--accent)!important;color:var(--accent-ink)!important;-webkit-text-fill-color:var(--accent-ink)}
+.pill.accent{background:var(--accent)!important;color:var(--accent-ink)!important;-webkit-text-fill-color:var(--accent-ink)}

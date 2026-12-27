@@ -993,17 +993,22 @@ async function loadAll(){
     <div class="skel" style="height:46px;width:min(340px,72%);margin:16px 0 24px"></div>
     <div class="grid2"><div class="skel" style="height:290px;border-radius:22px"></div>
     <div class="skel" style="height:290px;border-radius:22px"></div></div>
-    <p class="boot" style="padding:26px 20px">Loading your hub…</p></div>`;
+    <p class="boot" style="padding:26px 20px">Loading your hub\u2026</p></div>`;
+  const jobs = [
+    ["profile", () => sb.from("profiles").select("*").eq("id",user.id).maybeSingle()],
+    ["Savings", () => sb.from("bank_transactions").select("*").order("txn_date",{ascending:false}).order("created_at",{ascending:false})],
+    ["Parts", () => sb.from("parts").select("*").order("created_at",{ascending:false})],
+    ["Projects", () => sb.from("projects").select("*").order("created_at",{ascending:false})],
+    ["Projects", () => sb.from("project_parts").select("*").order("created_at",{ascending:true})],
+    ["Fitness", () => sb.from("fitness_logs").select("*").order("log_date",{ascending:false})]
+  ];
+  const results = await Promise.all(jobs.map(async ([label, run]) => {
+    try { const r = await run(); if(r.error) throw r.error; return {label, data:r.data}; }
+    catch(e){ console.error("loadAll: " + label + " failed", e); return {label, data:null, error:e}; }
+  }));
+  const [p,b,pa,pr,pp,f] = results;
+  const failed = [...new Set(results.filter(r=>r.error).map(r=>r.label))];
   try{
-    const [p,b,pa,pr,pp,f] = await Promise.all([
-      sb.from("profiles").select("*").eq("id",user.id).maybeSingle(),
-      sb.from("bank_transactions").select("*").order("txn_date",{ascending:false}).order("created_at",{ascending:false}),
-      sb.from("parts").select("*").order("created_at",{ascending:false}),
-      sb.from("projects").select("*").order("created_at",{ascending:false}),
-      sb.from("project_parts").select("*").order("created_at",{ascending:true}),
-      sb.from("fitness_logs").select("*").order("log_date",{ascending:false})
-    ]);
-    for(const r of [p,b,pa,pr,pp,f]) if(r.error) throw r.error;
     const meta = user.user_metadata || {};
     if(p.data){
       profile = Object.assign(profile,p.data);
@@ -1011,24 +1016,46 @@ async function loadAll(){
       if(!profile.name && (meta.name || meta.full_name)) fill.name = meta.name || meta.full_name;
       if((profile.age === null || profile.age === undefined) && meta.age) fill.age = Number(meta.age);
       if(Object.keys(fill).length){
-        let up = await sb.from("profiles").update(fill).eq("id",user.id);
-        if(up.error && "age" in fill){ delete fill.age;
-          if(Object.keys(fill).length) up = await sb.from("profiles").update(fill).eq("id",user.id); }
-        if(!up.error) Object.assign(profile, fill);
+        try{
+          let up = await sb.from("profiles").update(fill).eq("id",user.id);
+          if(up.error && "age" in fill){ delete fill.age;
+            if(Object.keys(fill).length) up = await sb.from("profiles").update(fill).eq("id",user.id); }
+          if(!up.error) Object.assign(profile, fill); else console.error("profile fill failed", up.error);
+        }catch(e){ console.error("profile fill failed", e); }
+      }
+    } else if(!p.error) {
+      const attempts = [
+        { id:user.id, user_id:user.id, name:meta.name||meta.full_name||"", age:meta.age?Number(meta.age):null },
+        { id:user.id, user_id:user.id, name:meta.name||meta.full_name||"" },
+        { id:user.id, name:meta.name||meta.full_name||"" },
+        { id:user.id }
+      ];
+      for(const row of attempts){
+        try{
+          const ins = await sb.from("profiles").insert(row).select().single();
+          if(!ins.error){ profile = Object.assign(profile,ins.data); break; }
+          console.error("profile insert failed", ins.error);
+        }catch(e){ console.error("profile insert failed", e); }
       }
     } else {
-      const row = { id:user.id, user_id:user.id, name:meta.name||meta.full_name||"", age:meta.age?Number(meta.age):null };
-      let ins = await sb.from("profiles").insert(row).select().single();
-      if(ins.error){ delete row.age; ins = await sb.from("profiles").insert(row).select().single(); }
-      if(!ins.error) profile = Object.assign(profile,ins.data);
+      profile = Object.assign(profile, { name: meta.name||meta.full_name||profile.name||"" });
     }
-    bank=b.data; parts=pa.data; projects=pr.data; projectParts=pp.data; fitness=f.data;
-    render();
-    loadGitHub();
-    if(profile.hackatime_key) loadHackatime();
-  }catch(e){ fail(e); $("#app").innerHTML=`<div class="center" id="main" tabindex="-1"><div class="auth-card">
+  }catch(e){ console.error("profile setup failed", e); }
+  bank = Array.isArray(b.data) ? b.data : [];
+  parts = Array.isArray(pa.data) ? pa.data : [];
+  projects = Array.isArray(pr.data) ? pr.data : [];
+  projectParts = Array.isArray(pp.data) ? pp.data : [];
+  fitness = Array.isArray(f.data) ? f.data : [];
+  try{ render(); }catch(e){
+    console.error("render failed", e);
+    $("#app").innerHTML=`<div class="center" id="main" tabindex="-1"><div class="auth-card">
     <h1>Could not load</h1><p class="muted">Something went wrong while loading your hub. Check your connection, then try again.</p>
-    <button class="pill" style="margin-top:16px" onclick="location.reload()">Try again</button></div></div>`; }
+    <button class="pill accent" style="margin-top:16px" onclick="location.reload()">Try again</button></div></div>`;
+    return;
+  }
+  if(failed.length) toast(failed.join(", ") + " could not load \u2014 showing the rest of your hub", true);
+  try{ loadGitHub(); }catch(e){ console.error(e); }
+  if(profile.hackatime_key) try{ loadHackatime(); }catch(e){ console.error(e); }
 }
 const hackaCacheKey = key => { let h = 5381;
   for(let i = 0; i < key.length; i++) h = ((h << 5) + h + key.charCodeAt(i)) >>> 0;
