@@ -4,7 +4,10 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Privacy Policy — My Developer Hub</title>
+<meta name="theme-color" content="#4c1d95">
 <meta name="description" content="Privacy Policy for My Developer Hub (devhub.seyam.me).">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icons/icon-192.png">
 <style>
 *{box-sizing:border-box;margin:0;padding:0}
 body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Inter,Arial,sans-serif;background:#eceae6;color:#141414;min-height:100vh;padding:22px 16px 60px}
@@ -33,23 +36,25 @@ a{color:#5b21b6;font-weight:600}
   <a class="back" href="index.html">&larr; Back to app</a>
   <div class="card">
     <h1>Privacy Policy</h1>
-    <p class="updated">Effective date: 26 December 2026</p>
+    <p class="updated">Effective date: 27 December 2026</p>
     <p>This Privacy Policy explains how <strong>My Developer Hub</strong> (available at <a href="https://devhub.seyam.me">devhub.seyam.me</a> and as an Android app) collects, uses, and protects your information. The service is operated by <strong>Tanzil Alam Siam</strong>, based in Bangladesh. You can contact the operator through <a href="https://seyam.me">seyam.me</a>.</p>
 
     <h2>What data we collect</h2>
     <p>We only collect the data you choose to enter in the app:</p>
     <ul>
       <li><strong>Account data:</strong> your email address and password (your password is stored only as a secure hash by our authentication provider; we never see it).</li>
-      <li><strong>Profile data:</strong> your display name, preferred currency symbol, and water goal.</li>
+      <li><strong>Profile data:</strong> your display name, age (if you choose to enter it), preferred currency symbol, and water goal.</li>
       <li><strong>Bank data:</strong> money transactions you record (amounts, notes, dates). This is personal tracking only &mdash; the app does not connect to any real bank account.</li>
-      <li><strong>Parts and projects:</strong> component names, quantities, prices, image links, project names, progress, and notes you add.</li>
+      <li><strong>Parts and projects:</strong> component names, quantities, prices, part photos you upload (stored with your parts data) or image links, project names, progress, and notes you add.</li>
       <li><strong>Fitness data:</strong> water intake, exercise check-ins, and exercise minutes you log.</li>
-      <li><strong>Game scores:</strong> your best scores in the built-in mind games.</li>
-      <li><strong>Hackatime key (optional):</strong> if you add your Hackatime ID or API key in Settings, it is stored in your own private database row so the app can show your coding time. It is never included in backups or shared with anyone.</li>
+      <li><strong>Developer profiles:</strong> your GitHub username, used to display your public contribution map and repositories. To build that map, your browser or app sends the username to GitHub&rsquo;s public API (api.github.com) and to a public contributions service (github-contributions-api.jogruber.de). Only public GitHub data is requested; no GitHub password or token is ever asked for. The result is cached on your device for up to 6 hours so the map loads fast.</li>
+      <li><strong>Hackatime ID or key (optional):</strong> if you add your Hackatime ID or API key in Settings, it is stored in your own private database row so the app can show your coding time. Your browser or app requests your coding stats directly from Hackatime (hackatime.hackclub.com) &mdash; the ID as part of the request address, or the key as an authorization header. The stats are cached on your device for up to 30 minutes. Your key is never included in backups or shared with anyone else.</li>
+      <li><strong>On-device-only data:</strong> your savings goal, daily coding goal, getting-started checklist progress, consent confirmation, and map caches are stored only in your browser or app local storage on that device (goals and checklist are kept per account). They are not synced to your account, and clearing site data removes them.</li>
+      <li><strong>Command palette search:</strong> pressing Ctrl+K searches only the data already loaded on your device (your parts, projects, and transaction notes) plus built-in commands. Your search text is never sent anywhere.</li>
     </ul>
 
     <h2>Why we use your data</h2>
-    <p>Your data is used only to provide the app&rsquo;s features to you: signing you in, saving and syncing your dashboard, bank, parts, projects, fitness, and game data between the website and the Android app, and showing your Hackatime coding time if you connected it. We do not use your data for advertising, profiling, or marketing.</p>
+    <p>Your data is used only to provide the app&rsquo;s features to you: signing you in, saving and syncing your dashboard, bank, parts, projects, and fitness data between the website and the Android app, and showing your Hackatime coding time if you connected it. We do not use your data for advertising, profiling, or marketing.</p>
 
     <h2>Where your data is stored</h2>
     <p>Your account and app data are stored and processed by <strong>Supabase</strong> (database and authentication), in the EU region (eu-west-1, Ireland). The website itself is hosted on <strong>GitHub Pages</strong>. If you use the Hackatime feature, your browser or app requests your coding stats directly from Hackatime (hackatime.hackclub.com) using the key you provided.</p>
@@ -63,7 +68,7 @@ a{color:#5b21b6;font-weight:600}
     </ul>
 
     <h2>Cookies and local storage</h2>
-    <p>The app uses browser local storage (and, in the Android app, equivalent on-device storage) only to keep you signed in and remember basic app state. No tracking cookies are used, so no cookie-consent banner is required for tracking &mdash; but you can clear site data in your browser at any time, which will sign you out.</p>
+    <p>The app uses browser local storage (and, in the Android app, equivalent on-device storage) only to keep you signed in, remember your goals and checklist progress on that device, cache your GitHub and Hackatime maps for fast loading, and remember basic app state. No tracking cookies are used, so no cookie-consent banner is required for tracking &mdash; but you can clear site data in your browser at any time, which will sign you out.</p>
 
     <h2>Security</h2>
     <p>Data is transmitted over encrypted connections (HTTPS). Database access is protected by Row Level Security, meaning each account can only access its own rows. No system is perfectly secure, so please use a strong, unique password.</p>
@@ -71,9 +76,9 @@ a{color:#5b21b6;font-weight:600}
     <h2>Your rights</h2>
     <p>Depending on where you live (for example under the GDPR in Europe or similar laws elsewhere), you may have rights to access, correct, export, restrict, or delete your personal data. In practice:</p>
     <ul>
-      <li><strong>Access and export:</strong> use <strong>Settings &rarr; Download backup</strong> in the app to export your bank, parts, projects, and fitness data as a file.</li>
+      <li><strong>Access and export:</strong> use <strong>Settings &rarr; Download backup</strong> in the app to export your bank, parts, projects, and fitness data as a file, or the <strong>Bank CSV</strong> / <strong>Parts CSV</strong> buttons to export spreadsheets. Exports are generated on your device and never include your Hackatime key.</li>
       <li><strong>Correction:</strong> you can edit or delete your entries in the app at any time.</li>
-      <li><strong>Deletion:</strong> you can delete individual entries in the app. To delete your whole account and all associated data, contact the operator via <a href="https://seyam.me">seyam.me</a> from your account email address, and your account and data will be deleted.</li>
+      <li><strong>Deletion:</strong> you can delete individual entries in the app. To delete your whole account and all associated data, download a backup first if you want a copy, then contact the operator via <a href="https://seyam.me">seyam.me</a> from your account email address asking for account deletion; your account and data will be deleted. On-device goals, checklist state, and caches can be removed at any time by clearing site data in your browser.</li>
       <li><strong>Questions or complaints:</strong> contact the operator via <a href="https://seyam.me">seyam.me</a>. If you are in the EU/EEA, you may also complain to your local data protection authority.</li>
     </ul>
 

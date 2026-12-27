@@ -1,0 +1,122 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>Page not found · My Developer Hub</title>
+<meta name="description" content="This page does not exist on My Developer Hub. Head back to your dashboard, bank, parts and projects.">
+<meta name="theme-color" content="#4c1d95">
+<meta name="robots" content="noindex">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/icons/icon-192.png">
+<style>
+  *{box-sizing:border-box}
+  html,body{margin:0;padding:0}
+  body{min-height:100svh;display:flex;align-items:center;justify-content:center;padding:18px;
+    background:
+      radial-gradient(900px 480px at 85% -10%,rgba(124,58,237,.16),transparent 60%),
+      radial-gradient(700px 420px at -10% 0%,rgba(67,56,202,.12),transparent 55%),
+      #e9e7e2;color:#17141f;
+    font-family:system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif}
+  .card{position:relative;overflow:hidden;width:min(560px,100%);background:#fff;border-radius:32px;
+    box-shadow:0 28px 70px rgba(76,29,149,.18);text-align:center}
+  .wave{display:block;width:100%;height:118px}
+  .wave.bottom{height:86px;margin-top:8px}
+  .drift{animation:drift 9s ease-in-out infinite alternate}
+  .drift2{animation:drift 11s ease-in-out infinite alternate-reverse}
+  @keyframes drift{from{transform:translateX(-14px)}to{transform:translateX(14px)}}
+  .body{padding:6px 34px 30px}
+  .logo{display:flex;align-items:center;justify-content:center;gap:9px;font-weight:800;font-size:15px;color:#2b2740}
+  .logo i{width:22px;height:22px;border-radius:7px;background:#111;position:relative;flex:none}
+  .logo i::after{content:"";position:absolute;inset:6px;border-radius:50%;background:#8b5cf6}
+  .code{margin:22px 0 2px;font-size:clamp(64px,16vw,92px);font-weight:800;letter-spacing:-.04em;line-height:1;
+    background:linear-gradient(120deg,#7c3aed,#4338ca);-webkit-background-clip:text;background-clip:text;color:transparent}
+  .dots{display:flex;justify-content:center;gap:6px;margin:16px 0 4px}
+  .dots span{width:11px;height:11px;border-radius:3px;background:#e7e3da}
+  .dots .l1{background:#c4b5fd}.dots .l2{background:#8b5cf6}.dots .l3{background:#6d28d9}.dots .l4{background:#3b1478}
+  h1{margin:12px 0 8px;font-size:clamp(26px,6vw,34px);letter-spacing:-.02em}
+  p{margin:0 auto 14px;max-width:42ch;color:#5f5b66;line-height:1.55;font-size:16px}
+  .count{font-weight:800;color:#6d28d9}
+  .actions{display:flex;flex-direction:column;align-items:center;gap:12px;margin-top:22px}
+  .btn{display:inline-flex;align-items:center;justify-content:center;width:min(320px,100%);min-height:52px;
+    border:0;border-radius:999px;padding:16px 28px;cursor:pointer;text-decoration:none;
+    background:linear-gradient(90deg,#6d28d9,#9333ea);color:#fff;font-weight:800;
+    letter-spacing:.05em;font-size:15px;box-shadow:0 14px 28px rgba(109,40,217,.32);
+    transition:transform .18s ease,filter .18s ease}
+  .btn:hover{transform:translateY(-2px);filter:brightness(1.08)}
+  .btn:active{transform:scale(.97)}
+  .btn:focus-visible{outline:3px solid rgba(124,58,237,.85);outline-offset:3px}
+  .btn.light{background:#fff;color:#6d28d9;border:1.5px solid #ddd2f5;box-shadow:0 8px 20px rgba(76,29,149,.08)}
+  .progress{width:min(320px,100%);height:6px;margin:18px auto 0;border-radius:999px;background:#efeafd;overflow:hidden}
+  .progress i{display:block;height:100%;width:100%;border-radius:999px;
+    background:linear-gradient(90deg,#6d28d9,#a855f7);transform-origin:left}
+  @media (max-width:520px){.body{padding:2px 22px 24px}.wave{height:88px}.wave.bottom{height:62px}}
+  @media (prefers-reduced-motion:reduce){.drift,.drift2{animation:none!important}.btn{transition:none}}
+</style>
+</head>
+<body>
+<main class="card">
+  <svg class="wave drift" viewBox="0 0 600 220" preserveAspectRatio="none" aria-hidden="true">
+    <defs><linearGradient id="cg1" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#9333ea"/><stop offset=".55" stop-color="#6d28d9"/><stop offset="1" stop-color="#4c1d95"/>
+    </linearGradient></defs>
+    <path fill="url(#cg1)" d="M0,0 H600 V70 C540,120 500,60 450,95 C405,128 380,75 330,105 C285,132 255,80 205,105 C160,128 130,85 80,100 C45,110 20,95 0,110 Z"/>
+  </svg>
+
+  <div class="body">
+    <div class="logo"><i></i> My Developer Hub</div>
+    <div class="code" aria-hidden="true">404</div>
+    <div class="dots" aria-hidden="true">
+      <span></span><span class="l1"></span><span class="l2"></span><span class="l4"></span>
+      <span class="l3"></span><span class="l1"></span><span></span><span class="l2"></span>
+    </div>
+    <h1>This page wandered off</h1>
+    <p>The link may be old, or the page may have moved. Your dashboard, bank, parts and projects are all safe back home.</p>
+    <p id="redirectLine" aria-live="polite">Taking you home in <span class="count" id="count">3</span> seconds…</p>
+    <div class="progress" id="progress" aria-hidden="true"><i id="progressBar"></i></div>
+    <div class="actions">
+      <a class="btn" id="homeBtn" href="/">GO HOME NOW</a>
+      <button class="btn light" id="stayBtn" type="button">Stay on this page</button>
+    </div>
+  </div>
+
+  <svg class="wave bottom drift2" viewBox="0 0 600 220" preserveAspectRatio="none" aria-hidden="true">
+    <defs><linearGradient id="cg2" x1="0" y1="1" x2="1" y2="0">
+      <stop offset="0" stop-color="#4c1d95"/><stop offset=".5" stop-color="#6d28d9"/><stop offset="1" stop-color="#9333ea"/>
+    </linearGradient></defs>
+    <path fill="url(#cg2)" d="M0,220 H600 V110 C545,70 505,140 455,108 C410,80 382,138 332,112 C288,90 258,142 208,116 C163,94 132,140 82,120 C46,106 20,122 0,108 Z"/>
+  </svg>
+</main>
+
+<script>
+(function(){
+  "use strict";
+  var home = /\.github\.io$/.test(location.hostname)
+    ? "/" + location.pathname.split("/")[1] + "/" : "/";
+  document.getElementById("homeBtn").href = home;
+  var countEl = document.getElementById("count");
+  var line = document.getElementById("redirectLine");
+  var progress = document.getElementById("progress");
+  var bar = document.getElementById("progressBar");
+  var stayBtn = document.getElementById("stayBtn");
+  var reduced = window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches;
+  var started = Date.now(), timer = null;
+  function stop(){
+    if(timer){ clearInterval(timer); timer = null; }
+    line.textContent = "No rush — use the button above whenever you are ready.";
+    progress.style.display = "none";
+    stayBtn.disabled = true;
+    stayBtn.style.opacity = ".65";
+    stayBtn.style.cursor = "default";
+  }
+  stayBtn.addEventListener("click", stop);
+  timer = setInterval(function(){
+    var elapsed = (Date.now() - started) / 1000;
+    countEl.textContent = Math.max(0, Math.ceil(3 - elapsed));
+    if(!reduced) bar.style.transform = "scaleX(" + Math.max(0, 1 - elapsed / 3) + ")";
+    if(elapsed >= 3){ clearInterval(timer); timer = null; location.replace(home); }
+  }, 100);
+})();
+</script>
+</body>
+</html>
