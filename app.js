@@ -658,7 +658,6 @@ const ICON = {
   cal:'<svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="3" fill="var(--accent)"/><path d="M3 10h18M8 3v4M16 3v4" stroke="var(--accent-ink)" stroke-width="2" stroke-linecap="round"/></svg>',
   eye:'<svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M2 12s3.5-6 10-6 10 6 10 6-3.5 6-10 6S2 12 2 12Z" stroke="var(--hm3)" stroke-width="1.8"/><circle cx="12" cy="12" r="3" stroke="var(--hm3)" stroke-width="1.8"/></svg>',
   github:'<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 .297c-6.63 0-12 5.373-12 12 0 5.303 3.438 9.8 8.205 11.385.6.113.82-.258.82-.577 0-.285-.01-1.04-.015-2.04-3.338.724-4.042-1.61-4.042-1.61C4.422 18.07 3.633 17.7 3.633 17.7c-1.087-.744.084-.729.084-.729 1.205.084 1.838 1.236 1.838 1.236 1.07 1.835 2.809 1.305 3.495.998.108-.776.417-1.305.76-1.605-2.665-.3-5.466-1.332-5.466-5.93 0-1.31.465-2.38 1.235-3.22-.135-.303-.54-1.523.105-3.176 0 0 1.005-.322 3.3 1.23.96-.267 1.98-.399 3-.405 1.02.006 2.04.138 3 .405 2.28-1.552 3.285-1.23 3.285-1.23.645 1.653.24 2.873.12 3.176.765.84 1.23 1.91 1.23 3.22 0 4.61-2.805 5.625-5.475 5.92.42.36.81 1.096.81 2.22 0 1.606-.015 2.896-.015 3.286 0 .315.21.69.825.57C20.565 22.092 24 17.592 24 12.297c0-6.627-5.373-12-12-12"/></svg>',
-  facebook:'<svg viewBox="0 0 24 24" fill="#1877F2" aria-hidden="true"><path d="M24 12a12 12 0 1 0-13.9 11.9v-8.4h-3V12h3V9.4c0-3 1.8-4.7 4.5-4.7 1.3 0 2.7.2 2.7.2v3h-1.5c-1.5 0-2 .9-2 1.9V12h3.4l-.5 3.5h-2.9v8.4A12 12 0 0 0 24 12Z"/></svg>',
   google:'<svg viewBox="0 0 48 48" aria-hidden="true"><path fill="#FFC107" d="M43.6 20.1H42V20H24v8h11.3C33.7 32.7 29.2 36 24 36c-6.6 0-12-5.4-12-12s5.4-12 12-12c3.1 0 5.8 1.2 8 3l5.7-5.7C34.3 6.1 29.3 4 24 4 13 4 4 13 4 24s9 20 20 20 20-9 20-20c0-1.3-.1-2.6-.4-3.9Z"/><path fill="#FF3D00" d="m6.3 14.7 6.6 4.8C14.7 15.1 19 12 24 12c3.1 0 5.8 1.2 8 3l5.7-5.7C34.3 6.1 29.3 4 24 4 16.3 4 9.7 8.3 6.3 14.7Z"/><path fill="#4CAF50" d="M24 44c5.2 0 9.9-2 13.4-5.2l-6.2-5.2C29.2 35.1 26.7 36 24 36c-5.2 0-9.6-3.3-11.3-8l-6.5 5C9.5 39.6 16.2 44 24 44Z"/><path fill="#1976D2" d="M43.6 20.1H42V20H24v8h11.3c-.8 2.2-2.2 4.2-4.1 5.6l6.2 5.2C36.9 39.2 44 34 44 24c0-1.3-.1-2.6-.4-3.9Z"/></svg>'
 };
 const field = (icon, input, eye) => `<div class="field"><span class="field-ic" aria-hidden="true">${ICON[icon]}</span>${input}${eye?`<button type="button" class="eye-btn" data-eye="${eye}" aria-label="Show password" aria-pressed="false">${ICON.eye}</button>`:""}</div>`;
@@ -695,8 +694,7 @@ function renderAuth(msg, ok){
   document.title = "Sign in · My Developer Hub";
   const providers = [
     ["google","Continue with Google",ICON.google],
-    ["github","Continue with GitHub",ICON.github],
-    ["facebook","Continue with Facebook",ICON.facebook]
+    ["github","Continue with GitHub",ICON.github]
   ];
   $("#app").innerHTML = `<div class="center auth-page" id="main" tabindex="-1"><div class="auth-shell" id="authCard">
     <section class="auth-main">
@@ -722,7 +720,7 @@ function renderAuth(msg, ok){
   document.querySelectorAll("[data-provider]").forEach(btn => {
     btn.onclick = async e => {
       const provider = btn.dataset.provider;
-      const label = provider === "google" ? "Google" : provider === "github" ? "GitHub" : "Facebook";
+      const label = provider === "google" ? "Google" : "GitHub";
       const done = beginBusy(e.currentTarget, "Opening " + label + "…");
       try {
         if(isNativeApp()){

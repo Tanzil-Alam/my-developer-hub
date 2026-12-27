@@ -13,7 +13,7 @@ A personal developer dashboard for tracking coding activity, electronics savings
 - **Settings** — profile, GitHub username, Hackatime username/link or API key, currency, coding goal, backup export/import, appearance, and account controls.
 - **Two themes** — Glassy Green (blurry glass) and Black, with a toggle in the header and Settings. Fluid sizing for phone and PC, floating bottom navigation on phone.
 - **Fast loading** — instant tab switching from memory, typed input is preserved across tabs, cached snapshot renders immediately and refreshes in the background.
-- **Social-only sign-in** — Continue with Google, GitHub, or Facebook. No passwords, no confirmation emails.
+- **Social-only sign-in** — Continue with Google or GitHub. No passwords, no confirmation emails.
 - **Account safety** — per-user data isolation with Row Level Security, banned-account blocking, privacy policy and terms pages, consent popup on first visit.
 - **Installable** — PWA manifest for install-to-home-screen, plus an Android APK build via Capacitor.
 
@@ -54,7 +54,7 @@ package.json        Capacitor dependencies
    - Site URL: `https://devhub.seyam.me/` (or your own domain)
    - Redirect URLs: `https://devhub.seyam.me/**` and `com.tanzil.developerhub://auth/callback` (for the Android app)
 
-### 2. Auth providers (Google / GitHub / Facebook)
+### 2. Auth providers (Google / GitHub)
 
 In Supabase **Authentication → Providers**, enable each provider and paste its client ID and secret. The callback URL for every provider is:
 
@@ -64,7 +64,6 @@ https://<your-project-ref>.supabase.co/auth/v1/callback
 
 - **Google:** create an OAuth 2.0 Web client in Google Cloud Console, add the callback URL as an authorized redirect URI.
 - **GitHub:** GitHub → Settings → Developer settings → OAuth Apps → New OAuth App. Homepage: your site URL. Authorization callback URL: the callback above.
-- **Facebook:** create an app at developers.facebook.com, add Facebook Login (Web), set the Valid OAuth Redirect URI to the callback above, and switch the app to **Live** mode so other users can sign in.
 
 Turn the **Email** provider off if you want social-only sign-in with no confirmation emails.
 
@@ -116,7 +115,7 @@ The app uses the deep link `com.tanzil.developerhub://auth/callback` so social s
 ## Privacy
 
 - Each user's data is private to their account (Row Level Security).
-- Sign-in is handled by Google/GitHub/Facebook through Supabase; the app never sees or stores passwords.
+- Sign-in is handled by Google/GitHub through Supabase; the app never sees or stores passwords.
 - Backups exported from Settings never include API keys.
 - Full details: [Privacy Policy](https://devhub.seyam.me/privacy.html) · [Terms](https://devhub.seyam.me/terms.html)
 
