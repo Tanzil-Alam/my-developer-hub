@@ -2317,3 +2317,10 @@ html{scrollbar-width:thin;scrollbar-color:var(--scroll-color)}
 .hm-fit-28 .hm-cell.hm-today{outline:1.5px solid var(--accent);outline-offset:0}
 /* legend swatches keep fixed size (not fluid) */
 .hm-legend .hm-cell{width:var(--hm);height:var(--hm);flex:0 0 auto}
+
+/* Normal card heights: equal width columns only, no forced stretch */
+.grid2,.dash-grid,.bank-grid,.settings-grid,.overview-grid{align-items:start!important}
+.dash-col,.bank-col{height:auto!important}
+.dash-col .map-card,.bank-col .card{flex:none!important;height:auto!important}
+.settings-grid>.card{height:auto!important}
+.overview-grid .hero-dark{height:auto!important}
