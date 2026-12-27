@@ -1,6 +1,6 @@
 "use strict";
 /* My Developer Hub — vanilla JS + Supabase */
-const APP_VERSION = "2.2.0";
+const APP_VERSION = "2.2.1";
 const $ = (s, el) => (el || document).querySelector(s);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const cfg = window.APP_CONFIG || {};
@@ -256,7 +256,6 @@ const ICON_PATHS = {
   plus:'<path d="M12 5v14M5 12h14"/>',
   download:'<path d="M12 4v11M7 11l5 5 5-5M5 20h14"/>',
   target:'<circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="4.8"/><circle cx="12" cy="12" r="1.3" fill="currentColor" stroke="none"/>',
-  alert:'<path d="M12 4 3.5 19.5h17Z"/><path d="M12 10v4.5"/><circle cx="12" cy="17.2" r="1" fill="currentColor" stroke="none"/>',
   logout:'<path d="M14 5h3.5A1.5 1.5 0 0 1 19 6.5v11A1.5 1.5 0 0 1 17.5 19H14M10 8l-4 4 4 4M6 12h9"/>',
   moon:'<path d="M20 14.5A8.5 8.5 0 1 1 9.5 4a7 7 0 0 0 10.5 10.5Z"/>',
   leaf:'<path d="M5 19C5 11 10 5.5 19 5c.5 9-4.5 14-12.5 14M5 19c2-5 5-8.5 9.5-11"/>',
@@ -571,7 +570,7 @@ const animSigState = {}; // key -> last chart signature (draw-in only on change)
 /* ripple on pill / round / nav / card buttons (transform+opacity only) */
 document.addEventListener("pointerdown", e => {
   if(reducedMotion() || (e.pointerType === "mouse" && e.button !== 0)) return;
-  const el = e.target.closest(".pill,.small-btn,.round,.qty button,.burger,.auth-btn,.google-btn,.nav button,.drawer-panel button,.info,.alert-line,.onboard-step,#consentBtn");
+  const el = e.target.closest(".pill,.small-btn,.round,.qty button,.burger,.auth-btn,.google-btn,.nav button,.drawer-panel button,.info,.onboard-step,#consentBtn");
   if(!el || el.disabled) return;
   const r = el.getBoundingClientRect(), d = Math.max(r.width, r.height) * 2;
   const rip = document.createElement("span");
@@ -591,7 +590,7 @@ function countFormat(el, v){
 function initAnimations(switched){
   /* staggered card entrance (section switch) */
   if(switched && !reducedMotion()){
-    const sel = ".title-row,.dash-hero,.onboard-card,.alert-line,.card,.info,.hero-dark,.strip,.item,.empty,.panel-h,.section-h";
+    const sel = ".title-row,.dash-hero,.onboard-card,.card,.info,.hero-dark,.strip,.item,.empty,.panel-h,.section-h";
     const els = [...document.querySelectorAll("#app " + sel.split(",").join(",#app "))]
       .filter(el => !el.parentElement.closest(sel)); // skip nested (e.g. items inside a project card)
     els.forEach((el,i)=>{ el.style.setProperty("--i", Math.min(i,11)); el.classList.add("stagger-in"); });
@@ -1106,7 +1105,7 @@ const hrs = sec => { const s2 = Math.max(0, num(sec)), h=s2/3600;
   return h>=1 ? h.toFixed(1)+"h" : Math.round(s2/60)+"m"; };
 
 /* ---------------- final polish round 1 ----------------
-   Onboarding , low-stock alert, coding
+   Onboarding, coding
    goal, CSV export. Goal/ state lives
    in localStorage (per user id) so no new database columns are needed. */
 const userKey = base => base + "-" + (user ? user.id : "anon");
@@ -1119,26 +1118,6 @@ window.goFocus = (id, sel) => { go(id);
     if(el){ el.focus({ preventScroll:false }); if(el.select) try { el.select(); } catch(e){} } }, 70); };
 window.refreshMaps = () => { go("dashboard"); loadGitHub(true);
   if(profile.hackatime_key) loadHackatime(null, true); toast("Refreshing maps"); };
-
-/* ---- low-stock alert (dashboard) ---- */
-function lowStockItems(){
-  return stockParts().filter(p => num(p.quantity) <= 1)
-    .sort((a,b) => num(a.quantity) - num(b.quantity));
-}
-function lowStockCard(){
-  const low = lowStockItems();
-  if(!low.length) return "";
-  const names = low.slice(0,4).map(p => (p.name || "Part") +
-    (num(p.quantity) === 0 ? " (out of stock)" : " (1 left)")).join(", ");
-  const more = low.length > 4 ? " and " + (low.length - 4) + " more" : "";
-  return `<button class="alert-line" onclick="go('parts')"
-    aria-label="Low stock alert: ${esc(names + more)}. Open Parts">
-    <span class="alert-ic" aria-hidden="true">${icon("alert")}</span>
-    <span class="grow"><b>${low.length} part${low.length === 1 ? "" : "s"} running low</b>
-    <span class="alert-names">${esc(names + more)}</span></span>
-    <span class="alert-go" aria-hidden="true">Open Parts</span>
-  </button>`;
-}
 
 /* ---- coding goal (Hackatime map / Settings) ---- */
 function codingGoalStrip(){
@@ -1571,7 +1550,7 @@ function viewDashboard(){
   const ongoing = projects.filter(p=>p.status!=="done");
   const avgProgress = ongoing.length ? Math.round(ongoing.reduce((s,p)=>s+num(p.progress),0)/ongoing.length) : 0;
   const name = githubUsername();
-  return dashboardHero(ongoing) + lowStockCard() + `
+  return dashboardHero(ongoing) + `
   <div class="grid2 dash-grid">
     <div class="dash-col">
       <div class="panel-h"><h3>GitHub map</h3><span class="muted">Contributions</span></div>
