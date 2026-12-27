@@ -1003,7 +1003,7 @@ body{background:
   .card,.info{transition:none}
 }
 
-/* ===== final polish round 1: hero, checklist, goals, alerts =====
+/* ===== final polish round 1: hero, checklist, coding goal, alerts =====
    Additive cascade layer. accent/accent premium, no glow/blinking,
    transform+opacity motion only, reduced-motion safe, phone compact. */
 body{letter-spacing:-.005em}
@@ -1091,17 +1091,7 @@ h1,h2,h3{letter-spacing:-.025em}
 .alert-names{display:block;font-size:13px;color:#8a6a2a;margin-top:2px;line-height:1.45;overflow-wrap:anywhere}
 .alert-go{flex:none;font-weight:800;font-size:13px;color:#9a6206}
 
-/* goals: savings ring + coding strip */
-.goal-flex{display:flex;gap:18px;align-items:center;flex-wrap:wrap}
-.goal-ring{position:relative;width:92px;height:92px;flex:none;display:inline-flex;
-  align-items:center;justify-content:center}
-.goal-ring svg{position:absolute;inset:0;width:100%;height:100%;transform:rotate(-90deg)}
-.goal-ring circle{fill:none;stroke-width:9;stroke-linecap:round}
-.goal-track{stroke:rgba(255,255,255,.14)}
-.goal-fill{stroke:var(--accent);
-  transition:stroke-dashoffset .8s cubic-bezier(.22,.8,.32,1)}
-.goal-ring b{font-size:20px;font-weight:800;letter-spacing:-.02em}
-.goal-amounts{font-size:24px;font-weight:800;letter-spacing:-.02em}
+/* coding goal strip */
 .goal-strip{display:flex;align-items:center;gap:14px;flex-wrap:wrap;margin-top:16px;
   padding-top:14px;border-top:1px solid rgba(23,20,31,.07)}
 .goal-strip .muted{display:inline-flex;align-items:center;gap:7px}
@@ -1147,9 +1137,6 @@ h1,h2,h3{letter-spacing:-.025em}
   .onboard-step{padding:10px 12px}
   .alert-line{padding:12px 13px;border-radius:16px;margin-bottom:12px;gap:10px}
   .alert-go{display:none}
-  .goal-flex{gap:14px}
-  .goal-ring{width:78px;height:78px}
-  .goal-amounts{font-size:20px}
   .title-row .export-btn{padding:7px 12px;min-height:34px;font-size:12.5px}
 }
 @media(max-width:400px){
@@ -1161,7 +1148,7 @@ h1,h2,h3{letter-spacing:-.025em}
 @media print{.dash-hero .hero-actions,
   .onboard-card,.alert-line{display:none!important}}
 @media(prefers-reduced-motion:reduce){
-  .dash-hero,.hero-stat,.hero-btn,.onboard-step,.alert-line,.goal-fill,
+  .dash-hero,.hero-stat,.hero-btn,.onboard-step,.alert-line,
   .hm-cell,.info .chip,.streak-chip{transition:none!important}
   .hero-stat:hover,.hero-btn:hover,.onboard-step:hover,.alert-line:hover,
   .heatmap .hm-cell:hover,.info:hover .chip,.streak-chip:hover{transform:none!important}
@@ -1193,7 +1180,7 @@ a,button,input,select,textarea,[tabindex]{-webkit-tap-highlight-color:transparen
 /* ===== round 3 QA fixes: 360px overflow + short-screen scrolling =====
    Long unbroken names/amounts wrap instead of pushing cards wide;
    overlays scroll on short (landscape) screens; toast sits above dialogs. */
-.item .name,.panel-h h3,.goal-amounts,.info .val,.hero-dark .val,.big{overflow-wrap:anywhere}
+.item .name,.panel-h h3,.info .val,.hero-dark .val,.big{overflow-wrap:anywhere}
 .panel-h{gap:10px;flex-wrap:wrap}
 .panel-h h3{min-width:0}
 .hero-stat-top{flex-wrap:wrap;min-width:0}
@@ -1207,7 +1194,7 @@ a,button,input,select,textarea,[tabindex]{-webkit-tap-highlight-color:transparen
 /* ===== Savings rename + full-year maps + phone-view pass (360-430px) =====
    Final cascade layer: no bad word breaks, compact summarized phone layout,
    one-row quick links, readable scrollable year heatmaps. */
-.info .val,.big,.hero-dark .val,.goal-amounts{overflow-wrap:normal;word-break:normal;hyphens:none}
+.info .val,.big,.hero-dark .val{overflow-wrap:normal;word-break:normal;hyphens:none}
 .info{min-width:0}
 .info .val{line-height:1.15}
 .info .val-unit{display:block;font-size:13px;font-weight:700;color:var(--muted);
@@ -1290,9 +1277,6 @@ a,button,input,select,textarea,[tabindex]{-webkit-tap-highlight-color:transparen
   input[type=text],input[type=number],input[type=email],input[type=password],
   input[type=date],input[type=url],input[type=search],select{font-size:16px;max-width:100%}
   label{min-width:0}
-  .goal-flex{gap:12px}
-  .goal-ring{width:72px;height:72px}
-  .goal-amounts{font-size:19px}
   .alert-line{padding:12px;border-radius:16px}
   .strip>div{padding:11px 12px}
   /* auth phone */
@@ -1473,8 +1457,6 @@ input[type=range]{accent-color:#cfe8b4}
 .bank-line{stroke:#cfe8b4}
 .bank-area{fill:rgba(160,220,150,.20)}
 .bank-dot{fill:#e9f6d6}
-.goal-track{background:rgba(255,255,255,.14)}
-.goal-fill{background:linear-gradient(90deg,#7fc98f,#d9ecc6)}
 .water-level{background:linear-gradient(180deg,rgba(140,220,200,.75),rgba(60,160,140,.75))}
 .week-row .day{background:rgba(255,255,255,.09);color:var(--muted)}
 .week-row .day.done{background:#cfe8b4;color:var(--sage-ink)}
@@ -1580,9 +1562,8 @@ a{color:var(--accent)}
   background:color-mix(in srgb,var(--accent) 16%,transparent);color:var(--ink);
   border:1px solid var(--glass-border)}
 .bar{background:rgba(255,255,255,.14)}
-.bar i,.bar.accent i,.onboard-bar i,.goal-fill{
+.bar i,.bar.accent i,.onboard-bar i{
   background:linear-gradient(90deg,var(--hm2),var(--accent))}
-.goal-track{background:rgba(255,255,255,.14)}
 .big{font-size:28px}.info .val{font-size:22px}
 
 /* hero */
@@ -1940,4 +1921,176 @@ input,select,textarea{caret-color:var(--accent)}
 @supports not (background:color-mix(in srgb,red 50%,transparent)){
   .nav{background:var(--card-solid)}
   [data-theme="black"] .nav,[data-theme="black"] .bottom-nav{background:#dfe3df}
+}
+
+/* Inputs: theme glass, never white (fixes white focused Minutes box
+   with invisible light text). Glassy = green glass, Black = dark glass. */
+:root{color-scheme:dark}
+input[type=text],input[type=number],input[type=email],input[type=password],
+input[type=date],input[type=url],input[type=search],input[type=tel],
+select,textarea{
+  background:color-mix(in srgb,var(--card-solid) 62%,transparent);
+  border:1px solid var(--glass-border);color:var(--ink);
+  -webkit-text-fill-color:var(--ink);caret-color:var(--accent);
+  backdrop-filter:blur(var(--glass-blur)) saturate(145%);
+  -webkit-backdrop-filter:blur(var(--glass-blur)) saturate(145%);
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.10)}
+input[type=text]:hover,input[type=number]:hover,input[type=email]:hover,
+input[type=password]:hover,input[type=date]:hover,input[type=url]:hover,
+input[type=search]:hover,select:hover,textarea:hover{
+  background:color-mix(in srgb,var(--card-solid) 74%,transparent)}
+input[type=text]:focus,input[type=number]:focus,input[type=email]:focus,
+input[type=password]:focus,input[type=date]:focus,input[type=url]:focus,
+input[type=search]:focus,select:focus,textarea:focus{
+  background:color-mix(in srgb,var(--accent) 14%,var(--card-solid));
+  border-color:var(--accent);color:var(--ink);-webkit-text-fill-color:var(--ink);
+  outline:none;box-shadow:0 0 0 3px color-mix(in srgb,var(--accent) 32%,transparent)}
+input::placeholder,textarea::placeholder{color:var(--muted);opacity:1;
+  -webkit-text-fill-color:var(--muted)}
+select{color:var(--ink)}
+select option,select optgroup{background:var(--card-solid);color:var(--ink)}
+/* auth pill fields */
+.field{background:color-mix(in srgb,var(--card-solid) 62%,transparent);
+  border:1px solid var(--glass-border)}
+.field:focus-within{background:color-mix(in srgb,var(--accent) 12%,var(--card-solid));
+  border-color:var(--accent)}
+.field input{background:transparent!important;color:var(--ink);
+  -webkit-text-fill-color:var(--ink)}
+.field input::placeholder{color:var(--muted);-webkit-text-fill-color:var(--muted)}
+/* browser autofill: keep theme glass + light text, no white/yellow fill */
+input:-webkit-autofill,input:-webkit-autofill:hover,input:-webkit-autofill:focus,
+textarea:-webkit-autofill,select:-webkit-autofill{
+  -webkit-text-fill-color:var(--ink);caret-color:var(--accent);
+  -webkit-box-shadow:inset 0 0 0 1000px var(--card-solid);
+  box-shadow:inset 0 0 0 1000px var(--card-solid);
+  border:1px solid var(--glass-border);
+  transition:background-color 9999s ease-in-out 0s}
+input:autofill{background:var(--card-solid);color:var(--ink)}
+/* number spinners + date picker icon: visible on dark glass */
+input[type=number]::-webkit-inner-spin-button,
+input[type=number]::-webkit-outer-spin-button{opacity:.85}
+input[type=date]::-webkit-calendar-picker-indicator{filter:invert(.85);opacity:.85;cursor:pointer}
+input[type=checkbox],input[type=radio],input[type=range]{accent-color:var(--accent)}
+input[type=file]{color:var(--ink)}
+/* disabled / invalid stay readable on glass */
+input:disabled,select:disabled,textarea:disabled{
+  background:color-mix(in srgb,var(--card-solid) 45%,transparent);
+  color:var(--muted);-webkit-text-fill-color:var(--muted);opacity:.75}
+.edit-fields input[aria-invalid="true"]{
+  background:color-mix(in srgb,#7a2b2b 55%,var(--card-solid));
+  border-color:rgba(255,150,150,.65);color:var(--ink);-webkit-text-fill-color:var(--ink)}
+.edit-fields input[aria-invalid="true"]:focus{
+  background:color-mix(in srgb,#7a2b2b 55%,var(--card-solid));
+  border-color:rgba(255,170,170,.85);
+  box-shadow:0 0 0 3px rgba(255,140,140,.22)}
+@supports not (background:color-mix(in srgb,red 50%,transparent)){
+  input[type=text],input[type=number],input[type=email],input[type=password],
+  input[type=date],input[type=url],input[type=search],input[type=tel],
+  select,textarea,.field{background:var(--card-solid)}
+}
+
+/* ============================================================
+   CONTRAST AUDIT — final authoritative layer (both themes).
+   No dark-on-dark / light-on-light: primary = accent bg +
+   accent-ink text; secondary = glass + ink text; muted text,
+   chips, placeholders and disabled states meet WCAG AA.
+   Glassy: #16260f on #cfe3b0 = 11.6:1, muted #c2d6bd on
+   card #24402f = 7.4:1, ink on card = 10.2:1.
+   Black: #000 on #fff = 21:1, muted #b8b8c2 on #141417 =
+   9.3:1, ink on card = 16.9:1, nav #263026 on #dfe3df = 10.6:1.
+   ============================================================ */
+:root,[data-theme="glassy"]{--muted:#c2d6bd;--btn-secondary:rgba(255,255,255,.14);
+  --btn-secondary-hover:rgba(255,255,255,.22);--btn-border:rgba(255,255,255,.34)}
+[data-theme="black"]{--muted:#b8b8c2;--btn-secondary:rgba(255,255,255,.14);
+  --btn-secondary-hover:rgba(255,255,255,.24);--btn-border:rgba(255,255,255,.36)}
+
+/* primary buttons */
+.pill:not(.light),.pill.accent,.auth-btn,body #consentBtn,.small-btn.dark,
+.round.accent,.drawer-panel button.active,.auth-tabs button.active,
+.week-row .day.done,.photo-remove:hover,.onboard-step.done .onboard-check{
+  background:var(--accent)!important;color:var(--accent-ink)!important;
+  -webkit-text-fill-color:var(--accent-ink);border:1px solid transparent}
+.pill:not(.light) svg,.auth-btn svg,.small-btn.dark svg{color:var(--accent-ink)}
+/* secondary / glass buttons */
+.pill.light,.small-btn:not(.dark):not(.danger),.export-btn,.round:not(.accent),
+.qty button,.burger,.theme-btn,.hero-btn,.back-btn,.toast-action{
+  background:var(--btn-secondary)!important;color:var(--ink)!important;
+  -webkit-text-fill-color:var(--ink);border:1px solid var(--btn-border)}
+.google-btn{background:#fff!important;color:#111!important;-webkit-text-fill-color:#111;
+  border:1px solid rgba(0,0,0,.18)}
+.small-btn.danger{background:rgba(190,60,60,.32)!important;color:#ffe1e1!important;
+  -webkit-text-fill-color:#ffe1e1;border:1px solid rgba(255,170,170,.55)}
+.text-link,a{color:var(--accent)}
+.text-link:disabled{color:var(--muted)}
+/* hover / active keep readable pairing */
+@media(hover:hover){
+  .pill:not(.light):hover:not(:disabled),.auth-btn:hover:not(:disabled),
+  .small-btn.dark:hover:not(:disabled){filter:brightness(1.06);color:var(--accent-ink)!important}
+  .pill.light:hover:not(:disabled),.small-btn:not(.dark):not(.danger):hover:not(:disabled),
+  .round:hover:not(:disabled),.qty button:hover:not(:disabled),.burger:hover,
+  .theme-btn:hover,.hero-btn:hover{background:var(--btn-secondary-hover)!important;
+    color:var(--ink)!important;filter:none}
+  .small-btn.danger:hover:not(:disabled){background:rgba(190,60,60,.45)!important;color:#fff!important}
+  .google-btn:hover:not(:disabled){background:#f2f2f2!important;color:#111!important}
+}
+/* disabled: still readable, no opacity washout */
+button:disabled,.pill:disabled,.auth-btn:disabled,.small-btn:disabled,
+.round:disabled,.qty button:disabled,.google-btn:disabled{
+  opacity:1!important;cursor:not-allowed;filter:none!important}
+.pill:not(.light):disabled,.auth-btn:disabled,.small-btn.dark:disabled{
+  background:color-mix(in srgb,var(--accent) 62%,var(--card-solid))!important;
+  color:var(--accent-ink)!important;-webkit-text-fill-color:var(--accent-ink)}
+.pill.light:disabled,.small-btn:disabled,.round:disabled,.qty button:disabled{
+  background:rgba(255,255,255,.08)!important;color:var(--muted)!important;
+  -webkit-text-fill-color:var(--muted);border:1px solid var(--btn-border)}
+.google-btn:disabled{background:#d9d9d9!important;color:#333!important;-webkit-text-fill-color:#333}
+
+/* text, labels, muted, placeholders */
+body,.card,.info,.item,.empty,.strip,.onboard-card,.alert-line,.auth-card,
+.project-card,.drawer-panel,#toast,.confirm-card,.edit-card,.consent-card{color:var(--ink)}
+.muted,.section-sub,.hero-sub,.edit-help,.auth-legal,.auth-switch,.remember,
+.chart-x span,.hm-months,.hm-legend,.info .top .dots,.project-details,
+.project-meta,.photo-drop-empty small,.theme-option small,.hero-stat-top,
+.info .val-unit,.boot,.empty-state{color:var(--muted)}
+label,.photo-label,.empty-state strong,.info .top,.hero-stat{color:var(--ink)}
+input::placeholder,textarea::placeholder,.field input::placeholder{
+  color:var(--muted)!important;opacity:1;-webkit-text-fill-color:var(--muted)}
+/* chips: ink text on accent-tinted glass (not accent-on-tint) */
+.chip,.streak-chip,.lang-chip,.project-status,.empty-ic,.alert-ic,.onboard-check{
+  background:color-mix(in srgb,var(--accent) 20%,var(--card-solid))!important;
+  color:var(--ink)!important;border:1px solid var(--btn-border)}
+.item .chip{color:var(--ink)!important}
+.onboard-step{background:var(--btn-secondary)!important;color:var(--ink)!important;
+  border:1px solid var(--btn-border)}
+.onboard-step .muted,.alert-names{color:var(--muted)!important}
+.alert-line{background:color-mix(in srgb,#8a6a1a 34%,var(--card-solid))!important;color:var(--ink)!important}
+.alert-go{color:var(--accent)!important}
+.confirm-ic{background:color-mix(in srgb,var(--accent) 24%,var(--card-solid))!important;color:var(--ink)!important}
+.confirm-card.danger .confirm-ic{background:rgba(190,60,60,.34)!important;color:#ffe1e1!important}
+.edit-error{background:rgba(190,60,60,.30)!important;color:#ffe1e1!important}
+.err{background:rgba(190,60,60,.30)!important;color:#ffe1e1!important}
+.ok{background:color-mix(in srgb,var(--accent) 22%,var(--card-solid))!important;color:var(--ink)!important}
+
+/* nav: Glassy green bar + light labels; Black light bar + DARK labels */
+[data-theme="glassy"] .nav button,[data-theme="glassy"] .bottom-nav button{
+  color:#e6f0e0!important;text-shadow:none}
+[data-theme="glassy"] .nav button:hover:not(.active),
+[data-theme="glassy"] .bottom-nav button:hover:not(.active){
+  background:rgba(255,255,255,.14)!important;color:#fff!important}
+[data-theme="glassy"] .nav button.active,[data-theme="glassy"] .bottom-nav button.active{
+  color:var(--accent-ink)!important}
+[data-theme="black"] .nav button,[data-theme="black"] .bottom-nav button{
+  color:#263026!important;text-shadow:none}
+[data-theme="black"] .nav button:hover:not(.active),
+[data-theme="black"] .bottom-nav button:hover:not(.active){
+  background:rgba(0,0,0,.10)!important;color:#111!important}
+[data-theme="black"] .nav button.active,[data-theme="black"] .bottom-nav button.active{
+  color:#000!important}
+.drawer-panel button{color:var(--ink)!important}
+.drawer-panel button.active{color:var(--accent-ink)!important}
+.auth-tabs button{color:var(--muted)!important}
+.auth-tabs button.active{color:var(--accent-ink)!important}
+@supports not (background:color-mix(in srgb,red 50%,transparent)){
+  .chip,.streak-chip,.lang-chip,.project-status,.onboard-step,.alert-line{background:var(--card-solid)!important}
+  .pill:not(.light):disabled,.auth-btn:disabled{background:var(--accent)!important}
 }

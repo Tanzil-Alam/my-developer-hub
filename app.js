@@ -1094,14 +1094,13 @@ const hrs = sec => { const s2 = Math.max(0, num(sec)), h=s2/3600;
   return h>=1 ? h.toFixed(1)+"h" : Math.round(s2/60)+"m"; };
 
 /* ---------------- final polish round 1 ----------------
-   Onboarding checklist, low-stock alert, savings +
-   coding goals, CSV export. Goals/checklist state live
+   Onboarding checklist, low-stock alert, coding
+   goal, CSV export. Goal/checklist state lives
    in localStorage (per user id) so no new database columns are needed. */
 const userKey = base => base + "-" + (user ? user.id : "anon");
 const lsNum = key => { try { const v = Number(localStorage.getItem(userKey(key))); return isFinite(v) && v > 0 ? v : 0; } catch(e){ return 0; } };
 const lsSetNum = (key, v) => { try { if(v > 0) localStorage.setItem(userKey(key), String(v));
   else localStorage.removeItem(userKey(key)); } catch(e){} };
-const savingsGoal = () => lsNum("devhub-savings-goal");
 const codingGoalMin = () => lsNum("devhub-coding-goal-min");
 window.goFocus = (id, sel) => { go(id);
   setTimeout(() => { const el = sel && $(sel);
@@ -1179,51 +1178,7 @@ function lowStockCard(){
   </button>`;
 }
 
-/* ---- electronics savings goal (Savings) + coding goal (Hackatime map / Settings) ---- */
-function savingsGoalCard(){
-  const goal = savingsGoal(), bal = balance();
-  if(!goal) return `<div class="card goal-card">
-    <div class="panel-h"><h3>Electronics savings goal</h3><span class="muted">On this device</span></div>
-    <p class="muted">Set a target for your next electronics part or build and watch your savings grow towards it.</p>
-    <button class="pill accent" style="margin-top:14px" onclick="setSavingsGoal()">${icon("target")} Set a goal</button>
-  </div>`;
-  const pct = Math.max(0, Math.min(100, Math.round(bal / goal * 100)));
-  const left = goal - bal, C = 2 * Math.PI * 34;
-  return `<div class="card goal-card">
-    <div class="panel-h"><h3>Electronics savings goal</h3><span class="muted">On this device</span></div>
-    <div class="goal-flex">
-      <span class="goal-ring" role="img" aria-label="${pct}% of your electronics savings goal reached">
-        <svg viewBox="0 0 84 84" aria-hidden="true">
-          <circle class="goal-track" cx="42" cy="42" r="34"/>
-          <circle class="goal-fill" cx="42" cy="42" r="34"
-            stroke-dasharray="${C.toFixed(1)}" stroke-dashoffset="${(C * (1 - pct / 100)).toFixed(1)}"/>
-        </svg><b>${pct}%</b></span>
-      <div class="grow">
-        <div class="goal-amounts">${fmt(bal)} <span class="muted">of ${fmt(goal)}</span></div>
-        <p class="muted">${left > 0 ? fmt(left) + " to go. Keep going." : "Goal reached — nice work."}</p>
-        <div class="bar accent" style="margin-top:10px" role="progressbar" aria-valuemin="0"
-          aria-valuemax="100" aria-valuenow="${pct}" aria-label="Electronics savings goal progress">
-          <i style="--p:${pct / 100}"></i></div>
-        <button class="small-btn" style="margin-top:12px" onclick="setSavingsGoal()">Change goal</button>
-      </div>
-    </div>
-  </div>`;
-}
-window.setSavingsGoal = async () => {
-  await editDialog({
-    title:"Electronics savings goal", hint:"For electronics parts and builds. Saved on this device only. Enter 0 to remove the goal.",
-    fields:[{ name:"goal", label:"Electronics goal amount", value:savingsGoal() || "", type:"number",
-      step:"any", inputMode:"decimal", placeholder:"10000" }],
-    validate:v => {
-      const n = Number(v.goal);
-      if(v.goal.trim() === "" || !isFinite(n) || n < 0)
-        return { field:"goal", message:"Enter a goal amount, for example 10000, or 0 to remove it." };
-      return null; },
-    onSave:async v => { lsSetNum("devhub-savings-goal", Number(v.goal));
-      toast(Number(v.goal) > 0 ? "Electronics savings goal saved" : "Electronics savings goal removed");
-      render(); return true; }
-  });
-};
+/* ---- coding goal (Hackatime map / Settings) ---- */
 function codingGoalStrip(){
   const goal = codingGoalMin();
   if(!goal) return `<div class="goal-strip">
@@ -1245,125 +1200,12 @@ function codingGoalStrip(){
   </div>`;
 }
 window.saveGoals = e => { e.preventDefault();
-  const s = $("#goalSavings").value.trim(), c = $("#goalCoding").value.trim();
-  const sn = s === "" ? 0 : Number(s), cn = c === "" ? 0 : Number(c);
-  if(!isFinite(sn) || sn < 0) return toast("Enter an electronics savings goal amount, or leave it empty.", "error");
+  const c = $("#goalCoding").value.trim();
+  const cn = c === "" ? 0 : Number(c);
   if(!isFinite(cn) || cn < 0 || cn > 1440 || (cn > 0 && cn < 1))
     return toast("Daily coding goal must be between 1 and 1440 minutes, or empty.", "error");
-  lsSetNum("devhub-savings-goal", sn);
   lsSetNum("devhub-coding-goal-min", Math.round(cn));
-  toast("Goals saved on this device"); render(); };
-
-/* ---- CSV export (savings + parts) ---- */
-const csvCell = v => { let s = String(v ?? "");
-  if(/^[=+\-@\t\r]/.test(s) && !/^-?\d+(\.\d+)?$/.test(s)) s = "'" + s;
-  return /[",\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; };
-function downloadCsv(filename, rows){
-  const text = "\uFEFF" + rows.map(r => r.map(csvCell).join(",")).join("\r\n");
-  const a = document.createElement("a");
-  a.href = URL.createObjectURL(new Blob([text], { type:"text/csv;charset=utf-8" }));
-  a.download = filename; document.body.appendChild(a); a.click(); a.remove();
-  setTimeout(() => URL.revokeObjectURL(a.href), 4000);
-}
-window.exportBankCsv = () => {
-  if(!bank.length) return toast("No savings entries to export yet.", "info");
-  downloadCsv("developer-hub-electronics-savings-" + todayStr() + ".csv",
-    [["date","note","type","amount"]].concat(bank.map(t =>
-      [t.txn_date, t.note || "", num(t.amount) >= 0 ? "add savings" : "spend", num(t.amount)])));
-  toast("Savings CSV downloaded"); };
-window.exportPartsCsv = () => {
-  if(!stockParts().length) return toast("No parts to export yet.", "info");
-  downloadCsv("developer-hub-parts-" + todayStr() + ".csv",
-    [["name","quantity","price_each","total_value"]].concat(stockParts().map(p =>
-      [p.name, num(p.quantity), num(p.price),
-       Number((num(p.quantity) * num(p.price)).toFixed(2))])));
-  toast("Parts CSV downloaded"); };
-
-/* ---- dashboard hero ---- */
-function dashboardHero(ongoing){
-  const t = fitOn(todayStr());
-  const date = new Date().toLocaleDateString(undefined,
-    { weekday:"long", day:"numeric", month:"long", year:"numeric" });
-  const coding = hacka && !hacka.error ? hrs(hacka.todaySec)
-    : profile.hackatime_key ? "Loading" : "Not set up";
-  const stats = [
-    { icon:"bank", label:"Electronics savings", val:fmt(balance()), go:"bank" },
-    { icon:"code", label:"Coded today", val:coding, go:"dashboard" },
-    { icon:"activity", label:"Exercise today",
-      val:num(t.exercise_minutes) + " min · " + streak() + "d streak", go:"dashboard" },
-    { icon:"projects", label:"Ongoing projects", val:String(ongoing.length), go:"projects" }
-  ];
-  return `<section class="dash-hero" aria-label="Dashboard summary">
-    <svg class="hero-wave" viewBox="0 0 1200 160" preserveAspectRatio="none" aria-hidden="true">
-      <path d="M0 96 C 220 40, 420 150, 640 104 C 850 60, 1020 130, 1200 84 L1200 160 L0 160 Z" fill="rgba(156,196,126,.16)"/>
-      <path d="M0 126 C 260 82, 460 158, 700 122 C 920 90, 1060 142, 1200 118 L1200 160 L0 160 Z" fill="rgba(255,255,255,.07)"/>
-    </svg>
-    <div class="hero-top">
-      <div class="grow">
-        <p class="hero-date">${esc(date)}</p>
-        <h1>${esc(greeting())}</h1>
-        <p class="hero-sub">GitHub, Hackatime, electronics savings, parts and projects — one place.</p>
-      </div>
-      <div class="hero-actions">
-        <button class="hero-btn" title="Refresh maps" aria-label="Refresh GitHub and Hackatime"
-          onclick="refreshMaps()">${icon("refresh")}<span>Refresh maps</span></button>
-      </div>
-    </div>
-    <div class="hero-stats">${stats.map(s => `
-      <button class="hero-stat" onclick="go('${s.go}')" aria-label="${esc(s.label)}: ${esc(s.val)}">
-        <span class="hero-stat-top">${icon(s.icon)}${esc(s.label)}</span>
-        <span class="hero-stat-val">${esc(s.val)}</span>
-      </button>`).join("")}</div>
-  </section>`;
-}
-
-/* ---------------- shell ---------------- */
-function render(){
-  const navBtns = SECTIONS.map(([id,label]) =>
-    `<button class="${section===id?"active":""}" data-nav="${id}" onclick="go('${id}')"
-      title="${label}"${section===id?' aria-current="page"':""}>${icon(id)}<span>${label}</span></button>`).join("");
-  const nav = `<span class="nav-thumb" aria-hidden="true" ${navThumbPos?
-    `style="width:${navThumbPos.width}px;transform:translateX(${navThumbPos.left}px);opacity:1"`:""}></span>` + navBtns;
-  const drawerNav = navBtns;
-  if(!SECTIONS.some(([id])=>id===section)) section = "dashboard";
-  const switched = section !== lastSection;
-  const sectionLabel = (SECTIONS.find(([id]) => id === section) || [])[1] || "Dashboard";
-  document.title = section === "dashboard" ? "My Developer Hub" : sectionLabel + " · My Developer Hub";
-  const body = {dashboard:viewDashboard,bank:viewBank,parts:viewParts,projects:viewProjects,
-    settings:viewSettings}[section]();
-  $("#app").innerHTML = `
-    <div class="drawer ${drawerOpen?"open":""}" onclick="if(event.target===this)toggleDrawer(false)">
-      <div class="drawer-panel" role="dialog" aria-modal="true" aria-label="Menu"><div class="logo" style="margin-bottom:14px">My Developer Hub</div>${drawerNav}</div>
-    </div>
-    <div class="wrap">
-      <header class="topbar">
-        <button class="burger" aria-label="Open menu" aria-haspopup="dialog" aria-expanded="${drawerOpen}" onclick="toggleDrawer(true)">${icon("menu")}</button>
-        <div class="logo">My Developer Hub</div>
-        <nav class="nav" aria-label="Primary">${nav}</nav>
-        <button class="theme-btn" data-theme-toggle onclick="toggleTheme()" aria-pressed="false" aria-label="Switch to Pure Black dark theme" title="Dark"><span class="theme-ic theme-ic-moon">${icon("moon")}</span><span class="theme-ic theme-ic-leaf">${icon("leaf")}</span><span data-theme-label>Dark</span></button>
-      </header>
-      <main id="main" tabindex="-1" class="${switched?"section-anim":""}">${body}</main>
-    </div>
-    <nav class="bottom-nav" aria-label="Primary">${SECTIONS.map(([id,label]) =>
-      `<button class="${section===id?"active":""}" onclick="go('${id}')"
-        ${section===id?'aria-current="page"':""} aria-label="${label}">${icon(id)}<span>${id==="dashboard"?"Home":id==="projects"?"Projects":label}</span></button>`).join("")}</nav>`;
-  lastSection = section;
-  applyTheme(currentTheme(), false);
-  positionNavThumb(); initTilt(); initAnimations(switched); wirePartImagePicker(); scrollHeatmapsToEnd();
-}
-window.go = id => { section=id; drawerOpen=false; openProjectId=null; render();
-  window.scrollTo({ top:0, behavior: reducedMotion() ? "auto" : "smooth" }); };
-window.toggleDrawer = open => {
-  if(!open && drawerOpen){
-    const d = document.querySelector(".drawer");
-    if(d && !matchMedia("(prefers-reduced-motion: reduce)").matches){
-      d.classList.add("closing");
-      setTimeout(()=>{ drawerOpen=false; render(); }, 190);
-      return;
-    }
-  }
-  drawerOpen=open; render();
-};
+  toast("Coding goal saved on this device"); render(); };
 function positionNavThumb(){
   const nav = document.querySelector(".topbar .nav");
   if(!nav) return;
@@ -1633,7 +1475,6 @@ function viewBank(){
       <button class="hero-dark" style="min-height:190px;width:100%" onclick="document.getElementById('amt').focus()" aria-label="Electronics savings balance ${esc(fmt(bal))}. Add savings">
         <span class="top"><span class="chip" aria-hidden="true">${icon("bank")}</span>Electronics savings balance</span><span class="val" data-count="${bal}" data-count-key="bank-balance" data-count-format="money">${fmt(bal)}</span></button>
       <div class="card sage" style="margin-top:18px"><div class="panel-h"><h3>Savings chart</h3></div>${chart}</div>
-      <div style="margin-top:18px">${savingsGoalCard()}</div>
     </div>
     <div class="card">
       <div class="panel-h"><h3>Add or spend savings</h3></div>
@@ -2067,16 +1908,13 @@ function viewSettings(){
           <button type="button" class="theme-option theme-option-black" data-theme-option="black" onclick="setTheme('black')" aria-pressed="false">${icon("moon")}<span><b>Dark — Pure Black</b><small>Black glass, white accent</small></span></button>
         </div>
         <button type="button" class="small-btn" data-theme-toggle onclick="toggleTheme()" aria-pressed="false" style="margin-top:10px">${icon("moon")} <span data-theme-label>Dark</span> toggle</button></div>
-      <div class="card"><div class="panel-h"><h3>Goals</h3><span class="muted">On this device</span></div>
+      <div class="card"><div class="panel-h"><h3>Coding goal</h3><span class="muted">On this device</span></div>
         <form class="form" onsubmit="saveGoals(event)">
-          <label>Electronics savings goal amount
-            <input type="number" id="goalSavings" min="0" step="any" inputmode="decimal" autocomplete="off"
-              value="${savingsGoal() || ""}" placeholder="10000"></label>
           <label>Daily coding goal (minutes)
             <input type="number" id="goalCoding" min="0" max="1440" inputmode="numeric" autocomplete="off"
               value="${codingGoalMin() || ""}" placeholder="60"></label>
-          <p class="muted">Goals are saved on this device only, not in your account. Leave a box empty to remove that goal. Progress shows in Savings and on the Hackatime map.</p>
-          <button class="pill" style="justify-content:center">${icon("target")} Save goals</button>
+          <p class="muted">Your coding goal is saved on this device only, not in your account. Leave the box empty to remove it. Progress shows on the Hackatime map.</p>
+          <button class="pill" style="justify-content:center">${icon("target")} Save goal</button>
         </form>
         <button class="small-btn" style="margin-top:12px" onclick="resetOnboarding()">Show setup checklist again</button></div>
       <div class="card"><div class="panel-h"><h3>Your account</h3></div>
@@ -2103,10 +1941,10 @@ function viewSettings(){
         <p class="muted" style="margin-top:10px">devhub.seyam.me — share the link; your data stays private to your account.</p></div>
       <div class="card"><div class="panel-h"><h3>Account</h3></div>
         <button class="pill light" style="border:1px solid var(--line)" onclick="signOut(this)">Sign out</button>
-        <p class="muted" style="margin-top:12px"><b>Delete your account:</b> first download a backup above if you want to keep a copy. Then contact the operator via <a href="https://seyam.me" target="_blank" rel="noopener">seyam.me</a> <b>from your account email address</b> and ask for account deletion. Your account, profile, electronics savings, parts, projects and fitness data will be deleted, and you will be signed out everywhere. Goals and checklist state saved on this device can be removed any time by clearing site data in your browser. Deleting single entries works right here in the app.</p></div>
+        <p class="muted" style="margin-top:12px"><b>Delete your account:</b> first download a backup above if you want to keep a copy. Then contact the operator via <a href="https://seyam.me" target="_blank" rel="noopener">seyam.me</a> <b>from your account email address</b> and ask for account deletion. Your account, profile, electronics savings, parts, projects and fitness data will be deleted, and you will be signed out everywhere. Coding goal and checklist state saved on this device can be removed any time by clearing site data in your browser. Deleting single entries works right here in the app.</p></div>
       <div class="card"><div class="panel-h"><h3>About</h3><span class="muted">Version ${APP_VERSION}</span></div>
         <p class="muted">My Developer Hub ${APP_VERSION} · Dashboard, Savings, Parts, Ongoing Projects, Settings.</p>
-        <p class="muted" style="margin-top:8px"><b>What&rsquo;s new in 2.0:</b> dashboard hero summary, getting-started checklist, savings and coding goals, CSV export for savings and parts.</p>
+        <p class="muted" style="margin-top:8px"><b>What&rsquo;s new in 2.0:</b> dashboard hero summary, getting-started checklist, coding goal, CSV export for savings and parts.</p>
         <p class="muted" style="margin-top:8px">Your data is yours: export a full backup or CSV files any time from the Backup card above — keys are never included.</p>
         <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:12px">
           <a class="pill light" style="border:1px solid var(--line);text-decoration:none" href="https://seyam.me" target="_blank" rel="noopener">${icon("external")} Feedback / contact</a>
