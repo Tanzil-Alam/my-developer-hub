@@ -1,6 +1,6 @@
 "use strict";
 /* My Developer Hub — vanilla JS + Supabase */
-const APP_VERSION = "2.0.0";
+const APP_VERSION = "2.0.1";
 const $ = (s, el) => (el || document).querySelector(s);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const cfg = window.APP_CONFIG || {};
@@ -1233,6 +1233,130 @@ window.saveGoals = e => { e.preventDefault();
     return toast("Daily coding goal must be between 1 and 1440 minutes, or empty.", "error");
   lsSetNum("devhub-coding-goal-min", Math.round(cn));
   toast("Coding goal saved on this device"); render(); };
+
+/* ---- CSV export (savings + parts) ---- */
+const csvCell = v => { let s = String(v ?? "");
+  if(/^[=+\-@\t\r]/.test(s) && !/^-?\d+(\.\d+)?$/.test(s)) s = "'" + s;
+  return /[",\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; };
+function downloadCsv(filename, rows){
+  const text = "\uFEFF" + rows.map(r => r.map(csvCell).join(",")).join("\r\n");
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob([text], { type:"text/csv;charset=utf-8" }));
+  a.download = filename; document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+}
+window.exportBankCsv = () => {
+  if(!bank.length) return toast("No savings entries to export yet.", "info");
+  downloadCsv("developer-hub-electronics-savings-" + todayStr() + ".csv",
+    [["date","note","type","amount"]].concat(bank.map(t =>
+      [t.txn_date, t.note || "", num(t.amount) >= 0 ? "add savings" : "spend", num(t.amount)])));
+  toast("Savings CSV downloaded"); };
+window.exportPartsCsv = () => {
+  if(!parts.length) return toast("No parts to export yet.", "info");
+  downloadCsv("developer-hub-parts-" + todayStr() + ".csv",
+    [["name","list","quantity","price_each","total_value"]].concat(stockParts().map(p =>
+      [p.name, "in stock", num(p.quantity), num(p.price),
+       Number((num(p.quantity) * num(p.price)).toFixed(2))])));
+  toast("Parts CSV downloaded"); };
+
+/* ---- dashboard hero ---- */
+function dashboardHero(ongoing){
+  const t = fitOn(todayStr());
+  const date = new Date().toLocaleDateString(undefined,
+    { weekday:"long", day:"numeric", month:"long", year:"numeric" });
+  const coding = hacka && !hacka.error ? hrs(hacka.todaySec)
+    : profile.hackatime_key ? "Loading" : "Not set up";
+  const stats = [
+    { icon:"bank", label:"Electronics savings", val:fmt(balance()), go:"bank" },
+    { icon:"code", label:"Coded today", val:coding, go:"dashboard" },
+    { icon:"activity", label:"Exercise today",
+      val:num(t.exercise_minutes) + " min · " + streak() + "d streak", go:"dashboard" },
+    { icon:"projects", label:"Ongoing projects", val:String(ongoing.length), go:"projects" }
+  ];
+  return `<section class="dash-hero" aria-label="Dashboard summary">
+    <div class="hero-top">
+      <div class="grow">
+        <p class="hero-date">${esc(date)}</p>
+        <h1>${esc(greeting())}</h1>
+        <p class="hero-sub">GitHub, Hackatime, electronics savings, parts and projects — one place.</p>
+      </div>
+      <div class="hero-actions">
+        <button class="hero-btn" title="Refresh maps" aria-label="Refresh GitHub and Hackatime"
+          onclick="refreshMaps()">${icon("refresh")}<span>Refresh maps</span></button>
+      </div>
+    </div>
+    <div class="hero-stats">${stats.map(s => `
+      <button class="hero-stat" onclick="go('${s.go}')" aria-label="${esc(s.label)}: ${esc(s.val)}">
+        <span class="hero-stat-top">${icon(s.icon)}${esc(s.label)}</span>
+        <span class="hero-stat-val">${esc(s.val)}</span>
+      </button>`).join("")}</div>
+  </section>`;
+}
+
+/* ---------------- shell ----------------
+   NOTE: render()/go()/dashboardHero()/toggleDrawer() were accidentally
+   deleted with the search+shortcuts removal, which made every login end
+   at "Could not load" (ReferenceError: render is not defined). Restored
+   here without search, palette, shortcuts or logo mark. A section that
+   throws now falls back to a minimal card inside the shell instead of
+   taking the whole hub down. */
+function render(){
+  if(!SECTIONS.some(([id])=>id===section)) section = "dashboard";
+  const navBtns = SECTIONS.map(([id,label]) =>
+    `<button class="${section===id?"active":""}" data-nav="${id}" onclick="go('${id}')"
+      ${section===id?'aria-current="page"':""}>${icon(id)}<span>${label}</span></button>`).join("");
+  const nav = `<span class="nav-thumb" aria-hidden="true" ${navThumbPos?
+    `style="width:${navThumbPos.width}px;transform:translateX(${navThumbPos.left}px);opacity:1"`:""}></span>` + navBtns;
+  const switched = section !== lastSection;
+  const sectionLabel = (SECTIONS.find(([id]) => id === section) || [])[1] || "Dashboard";
+  document.title = section === "dashboard" ? "My Developer Hub" : sectionLabel + " · My Developer Hub";
+  let body;
+  try {
+    body = {dashboard:viewDashboard,bank:viewBank,parts:viewParts,projects:viewProjects,
+      settings:viewSettings}[section]();
+  } catch(e) {
+    console.error("render: section '" + section + "' failed", e);
+    body = `<div class="card" role="alert">
+      <h2>${esc(sectionLabel)} could not load</h2>
+      <p class="muted" style="margin-top:8px">Something in this section hit a problem. The rest of your hub still works — your saved data is safe.</p>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:14px">
+        <button class="pill accent" onclick="render()">Try again</button>
+        <button class="pill light" onclick="go('dashboard')">Open Dashboard</button>
+      </div></div>`;
+  }
+  $("#app").innerHTML = `
+    <div class="drawer ${drawerOpen?"open":""}" onclick="if(event.target===this)toggleDrawer(false)">
+      <div class="drawer-panel" role="dialog" aria-modal="true" aria-label="Menu"><div class="logo" style="margin-bottom:14px">My Developer Hub</div>${navBtns}</div>
+    </div>
+    <div class="wrap">
+      <header class="topbar">
+        <button class="burger" aria-label="Open menu" aria-haspopup="dialog" aria-expanded="${drawerOpen}" onclick="toggleDrawer(true)">${icon("menu")}</button>
+        <div class="logo">My Developer Hub</div>
+        <nav class="nav" aria-label="Primary">${nav}</nav>
+        <button type="button" class="small-btn" data-theme-toggle onclick="toggleTheme()" aria-pressed="false">${icon("moon")} <span data-theme-label>Dark</span></button>
+      </header>
+      <main id="main" tabindex="-1" class="${switched?"section-anim":""}">${body}</main>
+    </div>
+    <nav class="bottom-nav" aria-label="Primary">${SECTIONS.map(([id,label]) =>
+      `<button class="${section===id?"active":""}" onclick="go('${id}')"
+        ${section===id?'aria-current="page"':""} aria-label="${label}">${icon(id)}<span>${id==="dashboard"?"Home":id==="projects"?"Projects":label}</span></button>`).join("")}</nav>`;
+  lastSection = section;
+  try { applyTheme(currentTheme(), false); } catch(e){ console.error(e); }
+  positionNavThumb(); initTilt(); initAnimations(switched); wirePartImagePicker(); scrollHeatmapsToEnd();
+}
+window.go = id => { section=id; drawerOpen=false; openProjectId=null; render();
+  window.scrollTo({ top:0, behavior: reducedMotion() ? "auto" : "smooth" }); };
+window.toggleDrawer = open => {
+  if(!open && drawerOpen){
+    const d = document.querySelector(".drawer");
+    if(d && !matchMedia("(prefers-reduced-motion: reduce)").matches){
+      d.classList.add("closing");
+      setTimeout(()=>{ drawerOpen=false; render(); }, 190);
+      return;
+    }
+  }
+  drawerOpen=open; render();
+};
 function positionNavThumb(){
   const nav = document.querySelector(".topbar .nav");
   if(!nav) return;
