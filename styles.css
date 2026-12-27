@@ -2310,11 +2310,6 @@ html{scrollbar-width:thin;scrollbar-color:var(--scroll-color)}
   border-radius:clamp(1px,.4vw,3px)}
 .hm-year-grid .hm-cell.hm-today{outline:1.5px solid var(--accent);outline-offset:0}
 /* Hackatime 28 days: fits too, cells capped so they stay readable squares */
-.hm-fit-28 .heatmap{display:grid;width:min(100%,190px);
-  grid-template-rows:repeat(7,auto);grid-auto-flow:column;
-  grid-auto-columns:minmax(0,1fr);gap:clamp(2px,.5vw,3px)}
-.hm-fit-28 .hm-cell{width:100%;height:auto;min-width:0;aspect-ratio:1;border-radius:3px}
-.hm-fit-28 .hm-cell.hm-today{outline:1.5px solid var(--accent);outline-offset:0}
 /* legend swatches keep fixed size (not fluid) */
 .hm-legend .hm-cell{width:var(--hm);height:var(--hm);flex:0 0 auto}
 
@@ -2327,12 +2322,6 @@ html{scrollbar-width:thin;scrollbar-color:var(--scroll-color)}
 
 /* Hackatime card compact: 28-day boxes small like year heatmap cells,
    bars compact, card height normal like other map cards (no version change) */
-.hm-fit-28{padding:2px 0 0}
-.hm-fit-28 .heatmap{display:grid;width:max-content;max-width:100%;
-  grid-template-rows:repeat(7,var(--hm));grid-auto-flow:column;
-  grid-auto-columns:var(--hm);gap:2px}
-.hm-fit-28 .hm-cell{width:var(--hm);height:var(--hm);min-width:0;
-  aspect-ratio:auto;border-radius:2px}
 [data-map-card="hackatime"] .chart{height:84px;padding-top:12px;gap:8px}
 [data-map-card="hackatime"] .chart .b{width:min(26px,64%)}
 [data-map-card="hackatime"] .chart-x{margin-top:5px}
