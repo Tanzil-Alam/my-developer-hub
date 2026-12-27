@@ -1,6 +1,6 @@
 "use strict";
 /* My Developer Hub — vanilla JS + Supabase */
-const APP_VERSION = "2.1.2";
+const APP_VERSION = "2.1.3";
 const $ = (s, el) => (el || document).querySelector(s);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const cfg = window.APP_CONFIG || {};
@@ -951,7 +951,8 @@ async function loadHackatime(btn, force){
 async function loadGitHub(force){
   const name = githubUsername(); if(!name) return;
   if(ghLoading) return ghLoading;
-  const cacheKey = "devhub-gh-" + name.toLowerCase();
+  const ghYear = new Date().getFullYear();
+  const cacheKey = "devhub-gh-" + name.toLowerCase() + "-" + ghYear;
   if(!force){
     try { const c = JSON.parse(localStorage.getItem(cacheKey) || "null");
       if(c && c.data && Array.isArray(c.data.days) && Date.now() - c.at < GH_TTL_MS){ gh = c.data;
@@ -962,18 +963,21 @@ async function loadGitHub(force){
   const done = beginBusy(null, "");
   try {
     const cr = await fetch("https://github-contributions-api.jogruber.de/v4/" +
-      encodeURIComponent(name) + "?y=last&t=" + Date.now(), { cache: "no-store" });
+      encodeURIComponent(name) + "?y=" + ghYear + "&t=" + Date.now(), { cache: "no-store" });
     if(!cr.ok) throw new Error("GitHub " + cr.status);
     const cj = await cr.json();
     const days = (Array.isArray(cj.contributions) ? cj.contributions : []).map(d => ({date:d.date, count:num(d.count), level:num(d.level)}));
+    // Calendar year Jan-Dec: streak counts back from today, not Dec 31.
+    let todayIdx = days.findIndex(d => d.date === todayStr());
+    if(todayIdx < 0) todayIdx = days.length - 1;
     let streakN = 0;
-    for(let i = days.length - 1; i >= 0; i--){
+    for(let i = todayIdx; i >= 0; i--){
       if(days[i].count > 0) streakN++;
-      else if(i === days.length - 1) continue; // today may still be empty
+      else if(i === todayIdx) continue; // today may still be empty
       else break;
     }
-    gh = { total: num((cj.total && (cj.total.lastYear ?? Object.values(cj.total)[0])) || days.reduce((a,d)=>a+d.count,0)),
-           streak: streakN, days, user: name };
+    gh = { total: num((cj.total && (cj.total[ghYear] ?? cj.total.lastYear ?? Object.values(cj.total)[0])) || days.reduce((a,d)=>a+d.count,0)),
+           streak: streakN, days, user: name, year: ghYear };
     ghUpdatedAt = Date.now();
     try { localStorage.setItem(cacheKey, JSON.stringify({at:ghUpdatedAt, data:gh})); } catch(e){}
   } catch(e){ gh = { error:true, days:[], user:name }; }
@@ -1197,7 +1201,7 @@ function render(){
         ${section===id?'aria-current="page"':""} aria-label="${label}">${icon(id)}<span>${id==="dashboard"?"Home":id==="projects"?"Projects":label}</span></button>`).join("")}</nav>`;
   lastSection = section;
   try { applyTheme(currentTheme(), false); } catch(e){ console.error(e); }
-  positionNavThumb(); initTilt(); initAnimations(switched); wirePartImagePicker(); scrollHeatmapsToEnd();
+  positionNavThumb(); initTilt(); initAnimations(switched); wirePartImagePicker(); scrollHeatmapsToCurrent();
 }
 window.go = id => { section=id; drawerOpen=false; openProjectId=null; render();
   if(id === "dashboard" && user && mapsStale()) refreshMapsNow(true);
@@ -1311,7 +1315,7 @@ function streak(){ let s=0; const d=new Date();
 function heatmapCells(days, cls){
   // days: [{date, level 0-4, tip}] rendered as week columns (7 rows)
   return `<div class="heatmap ${cls||""}" role="img" aria-label="Activity heatmap">${days.map((d,i)=>
-    `<span class="hm-cell lv${Math.min(4,Math.max(0,num(d.level)))}" style="--i:${Math.min(i,90)}" title="${esc(d.tip)}"></span>`).join("")}</div>`;
+    `<span class="hm-cell lv${Math.min(4,Math.max(0,num(d.level)))}${d.date===todayStr()?" hm-today":""}" style="--i:${Math.min(i,90)}" title="${esc(d.tip)}"></span>`).join("")}</div>`;
 }
 
 function yearHeatmap(cells, cls, label){
@@ -1334,16 +1338,50 @@ function yearHeatmap(cells, cls, label){
   }
   const blanks = Array.from({length:pad}, () =>
     `<span class="hm-cell hm-blank" aria-hidden="true"></span>`).join("");
-  return `<div class="heatmap-scroll hm-year-scroll" data-scroll-end tabindex="0" role="region" aria-label="${esc(label || "Activity, last year")}">
+  return `<div class="heatmap-scroll hm-year-scroll" data-scroll-current tabindex="0" role="region" aria-label="${esc(label || "Activity, January to December")}">
     <div class="hm-year">
       <div class="hm-months" aria-hidden="true" style="grid-template-columns:repeat(${weeks},var(--hm-col,14px))">${months.map(m =>
         `<span style="grid-column:${m.w + 1}">${esc(m.name)}</span>`).join("")}</div>
-      <div class="heatmap ${cls || ""}" role="img" aria-label="${esc(label || "Activity heatmap, last year")}">${blanks}${cells.map((d,i) =>
-        `<span class="hm-cell lv${Math.min(4,Math.max(0,num(d.level)))}" style="--i:${Math.min(i,90)}" title="${esc(d.tip)}"></span>`).join("")}</div>
+      <div class="heatmap ${cls || ""}" role="img" aria-label="${esc(label || "Activity heatmap, January to December")}">${blanks}${cells.map((d,i) =>
+        `<span class="hm-cell lv${Math.min(4,Math.max(0,num(d.level)))}${d.date===todayStr()?" hm-today":""}" style="--i:${Math.min(i,90)}" title="${esc(d.tip)}"></span>`).join("")}</div>
     </div></div>`;
 }
-function scrollHeatmapsToEnd(){
-  document.querySelectorAll("[data-scroll-end]").forEach(el => { el.scrollLeft = el.scrollWidth; });
+/* Heatmaps show Jan-Dec; on load/render (and resize) auto-scroll so the
+   current week/month sits in the middle of the visible area — e.g. in
+   March, March is centered, with Jan-Feb left and Apr-Dec right.
+   Instant (no smooth jump) and clamped at both ends (Jan/Dec).
+   If the user manually scrolls a map, don't yank it back on the
+   2-minute auto-refresh re-render. */
+const hmUserScrolled = new Set();
+let hmResizeWired = false;
+function centerHeatmap(el){
+  const today = el.querySelector(".hm-today");
+  if(!today) { el.scrollLeft = Math.max(0, (el.scrollWidth - el.clientWidth) / 2); return; }
+  const er = el.getBoundingClientRect(), tr = today.getBoundingClientRect();
+  const target = el.scrollLeft + (tr.left - er.left) - (el.clientWidth - tr.width) / 2;
+  el.scrollLeft = Math.max(0, Math.min(el.scrollWidth - el.clientWidth, target));
+}
+function scrollHeatmapsToCurrent(){
+  const center = () => document.querySelectorAll("[data-scroll-current]").forEach(el => {
+    const key = el.getAttribute("aria-label") || "";
+    if(!el._hmWired){
+      el._hmWired = true;
+      ["wheel","touchmove","pointerdown"].forEach(ev =>
+        el.addEventListener(ev, () => hmUserScrolled.add(key), { passive:true }));
+    }
+    if(!hmUserScrolled.has(key)) centerHeatmap(el);
+  });
+  requestAnimationFrame(center);
+  // fonts/layout can settle a frame later on phone; re-center once
+  setTimeout(center, 120);
+  if(!hmResizeWired){
+    hmResizeWired = true;
+    let rt = 0;
+    addEventListener("resize", () => { clearTimeout(rt);
+      rt = setTimeout(() => { if(section === "dashboard") center(); }, 150); });
+    addEventListener("orientationchange", () =>
+      setTimeout(() => { if(section === "dashboard") center(); }, 250));
+  }
 }
 function githubMap(){
   const name = githubUsername();
@@ -1358,9 +1396,9 @@ function githubMap(){
     <button class="pill" style="margin-top:14px" onclick="refreshGitHub(this)">Try again</button>`;
   const cells = gh.days.map(d=>({date:d.date, level:d.level,
     tip:relDateLabel(d.date)+" · "+num(d.count)+" contribution"+(num(d.count)===1?"":"s")}));
-  return `<div class="map-head"><div class="big">${num(gh.total).toLocaleString()} <small>contributions · last year</small></div>
+  return `<div class="map-head"><div class="big">${num(gh.total).toLocaleString()} <small>contributions · ${num(gh.year) || new Date().getFullYear()}</small></div>
       <span class="streak-chip">${icon("flame")} ${num(gh.streak)} day streak</span></div>
-    ${yearHeatmap(cells,"gh","GitHub contributions, last year")}
+    ${yearHeatmap(cells,"gh","GitHub contributions, January to December")}
     <div class="hm-legend"><span>Less</span>${[0,1,2,3,4].map(l=>`<span class="hm-cell lv${l}"></span>`).join("")}<span>More</span>
       <span style="margin-left:auto;font-weight:700">@${esc(name)}</span></div>`;
 }
@@ -1397,7 +1435,7 @@ function hackatimeMap(){
       <span class="streak-chip">${icon("clock")} ${hrs(weekSec)} this week</span></div>
     ${barChart(hacka.days.slice(-7).map(d=>({label:/^\d{4}-\d{2}-\d{2}$/.test(String(d.date||"")) ? new Date(d.date+"T12:00:00").toLocaleDateString(undefined,{weekday:"narrow"}) : "·",
       value:num(d.sec), tip:relDateLabel(d.date)+" · "+hrs(d.sec)})), "hacka-chart")}
-    <div class="heatmap-scroll" style="margin-top:14px">${heatmapCells(cells,"hk")}</div>
+    <div class="heatmap-scroll" data-scroll-current aria-label="Hackatime coding, last 28 days" style="margin-top:14px">${heatmapCells(cells,"hk")}</div>
     <div class="hm-legend"><span>Last 28 days</span><span style="margin-left:auto">Less</span>${[0,1,2,3,4].map(l=>`<span class="hm-cell lv${l}"></span>`).join("")}<span>More</span></div>
     ${langs}${codingGoalStrip()}`;
 }
@@ -1405,7 +1443,9 @@ function fitnessMap(){
   const t = fitOn(todayStr());
   const goal = num(profile.water_goal_ml) > 0 ? num(profile.water_goal_ml) : 2000;
   const waterPct = Math.round(num(t.water_ml)/goal*100);
-  const daysYear = []; for(let i=364;i>=0;i--) daysYear.push(dayStr(-i));
+  const yr = new Date().getFullYear(), daysYear = [];
+  for(let d = new Date(yr,0,1); d.getFullYear() === yr; d.setDate(d.getDate()+1))
+    daysYear.push(yr+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0"));
   const cells = daysYear.map(d=>{ const f = fitOn(d); const m = num(f.exercise_minutes);
     return { date:d, level: m===0?0:m<15?1:m<30?2:m<60?3:4,
       tip: relDateLabel(d)+" · "+(m?m+" min exercise":"no exercise") }; });
@@ -1414,8 +1454,8 @@ function fitnessMap(){
   const yearHours = (yearMinutes/60).toFixed(1).replace(/\.0$/,"");
   return `<div class="map-head"><div class="big">${num(t.exercise_minutes)} <small>minutes today</small></div>
       <span class="streak-chip">${icon("flame")} ${streak()} day streak · ${yearHours}h this year</span></div>
-    ${yearHeatmap(cells,"fit","Exercise time, last year")}
-    <div class="hm-legend fit-legend"><span>Last year</span><span style="margin-left:auto">Less</span>${[0,1,2,3,4].map(l=>`<span class="hm-cell lv${l}"></span>`).join("")}<span>More</span></div>
+    ${yearHeatmap(cells,"fit","Exercise time, January to December")}
+    <div class="hm-legend fit-legend"><span>Jan–Dec ${new Date().getFullYear()}</span><span style="margin-left:auto">Less</span>${[0,1,2,3,4].map(l=>`<span class="hm-cell lv${l}"></span>`).join("")}<span>More</span></div>
     <form class="quick-add" onsubmit="addExerciseTime(event)">
       <label class="sr-only" for="exQuick">Exercise minutes to add</label>
       <input type="number" id="exQuick" min="1" max="1440" inputmode="numeric" autocomplete="off" placeholder="Minutes">
