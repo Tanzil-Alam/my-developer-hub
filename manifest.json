@@ -74,7 +74,7 @@
     {
       "name": "Parts",
       "short_name": "Parts",
-      "description": "Electronics parts in stock and needed",
+      "description": "Electronics parts in stock",
       "url": "./?section=parts",
       "icons": [
         {

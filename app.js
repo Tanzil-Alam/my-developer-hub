@@ -45,7 +45,26 @@ const authStorage = {
   } catch(e){} },
   removeItem: k => { try { localStorage.removeItem(k); sessionStorage.removeItem(k); } catch(e){} }
 };
-let recoveryMode = false; // social-only auth: no email/password, reset or confirmation flows
+/* Every network wait is bounded: nothing may spin/Loading forever. */
+const withTimeout = (promise, ms, label) => Promise.race([
+  Promise.resolve(promise),
+  new Promise((_, reject) => setTimeout(() => {
+    const e = new Error((label || "Request") + " timed out. Check your connection and try again.");
+    e.kind = "timeout"; reject(e); }, ms || 15000))]);
+const fetchJsonTimeout = async (url, opts, ms) => {
+  const ctl = ("AbortController" in window) ? new AbortController() : null;
+  const timer = ctl ? setTimeout(() => ctl.abort(), ms || 12000) : null;
+  try {
+    const r = await fetch(url, Object.assign({}, opts || {}, ctl ? { signal: ctl.signal } : {}));
+    let j = null; try { j = await r.json(); } catch(e){}
+    if(!r.ok){ const err = new Error("Request " + r.status); err.status = r.status; throw err; }
+    return j || {};
+  } catch(e){
+    if(e && (e.name === "AbortError" || e.name === "TimeoutError")){
+      const err = new Error("Request timed out"); err.kind = "timeout"; throw err; }
+    throw e;
+  } finally { if(timer) clearTimeout(timer); }
+};
 const sb = configured && window.supabase ? window.supabase.createClient(cfg.SUPABASE_URL, cfg.SUPABASE_ANON_KEY,
   { auth:{ storage:authStorage, persistSession:true, detectSessionInUrl:true } }) : null;
 
@@ -57,9 +76,6 @@ const sb = configured && window.supabase ? window.supabase.createClient(cfg.SUPA
    .github/workflows/build-apk.yml. On web, redirect stays origin+pathname. */
 const APP_DEEP_LINK = "com.tanzil.developerhub://auth/callback";
 const oauthRedirectTo = () => isNativeApp() ? APP_DEEP_LINK : location.origin + location.pathname;
-/* Email links (reset password) must open the real website from the app. */
-const webAppUrl = () => (/^https?:$/.test(location.protocol) && !isNativeApp())
-  ? location.origin + location.pathname : "https://devhub.seyam.me/";
 let lastDeepLink = "";
 async function handleDeepLink(url){
   if(!url || !sb || url === lastDeepLink) return;
@@ -152,6 +168,7 @@ let bankQuery = "", partsQuery = "";
    Typed form values survive every render and tab swap. */
 let dataLoaded = false, loadAllPromise = null, bootedUserId = null;
 const formState = new Map();       // key -> {value, checked}
+const dirtyFormKeys = new Set();   // only fields the user actually typed in
 const sectionScroll = new Map();   // section -> scrollY
 const fieldKey = el => el.id ? "id:"+el.id : el.name ? "name:"+el.name : "";
 function captureFormState(){
@@ -177,31 +194,57 @@ function restoreFormState(sameSection){
       try{ if(f.start!=null) el.setSelectionRange(f.start,f.end); }catch(e){} }
   }
 }
-document.addEventListener("input",e=>{ const el=e.target;
-  if(el && el.closest && el.closest("#app")) captureFormState(); },true);
-document.addEventListener("change",e=>{ const el=e.target;
-  if(el && el.closest && el.closest("#app")) captureFormState(); },true);
-const clearFormFields = ids => ids.forEach(id=>formState.delete("id:"+id));
+const markDirty = e => { const el=e.target;
+  if(el && el.closest && el.closest("#app")){
+    const k=fieldKey(el); if(k) dirtyFormKeys.add(k);
+    captureFormState(); } };
+document.addEventListener("input", markDirty, true);
+document.addEventListener("change", markDirty, true);
+const clearFormFields = ids => ids.forEach(id=>{
+  formState.delete("id:"+id); dirtyFormKeys.delete("id:"+id); });
+/* True only while typing / with unsaved typed text on THIS page.
+   (Old check treated default values like qty=1/date as dirty forever,
+   which blocked re-renders and left stale "Loading" tiles.) */
 const inputsDirtyOrFocused = () => {
   const a=document.activeElement;
   if(a && /INPUT|TEXTAREA|SELECT/.test(a.tagName||"") && a.closest && a.closest("#app")) return true;
-  return [...formState.values()].some(v=>v.value && String(v.value).trim());
+  return [...dirtyFormKeys].some(k => {
+    const el = k.startsWith("id:") && document.getElementById(k.slice(3));
+    return !!(el && el.closest("#app")); });
 };
+/* Search boxes: debounce the full re-render, keep caret where it was. */
+let searchTimer = null;
+window.queueSearchRender = () => { captureFormState();
+  clearTimeout(searchTimer); searchTimer = setTimeout(() => render(), 130); };
 /* local snapshot: render instantly on next visit, refresh in background.
    Never stores hackatime_key or tokens. */
 const snapshotKey = () => "devhub-snap-" + (user ? user.id : "anon");
+let snapshotTimer = null;
 function saveSnapshot(){
   if(!user || profile.banned) return;
-  try{ const {hackatime_key, ...safeProfile} = profile;
-    localStorage.setItem(snapshotKey(), JSON.stringify({at:Date.now(),
-      profile:safeProfile,bank,parts,projects,projectParts,fitness})); }catch(e){}
+  clearTimeout(snapshotTimer);
+  snapshotTimer = setTimeout(() => {
+    if(!user || profile.banned) return;
+    try{ const {hackatime_key, ...safeProfile} = profile;
+      safeProfile.hackatime_key =
+        (typeof isHackaKey === "function" && isHackaKey(String(hackatime_key||"")))
+          ? "" : (hackatime_key || "");
+      const slimParts = parts.map(p => String(p.image_url||"").startsWith("data:")
+        ? Object.assign({}, p, {image_url:""}) : p);
+      localStorage.setItem(snapshotKey(), JSON.stringify({at:Date.now(),
+        profile:safeProfile,bank,parts:slimParts,projects,projectParts,fitness}));
+    }catch(e){}
+  }, 700);
 }
 function hydrateSnapshot(){
   try{ const c=JSON.parse(localStorage.getItem(snapshotKey())||"null");
     if(!c) return false;
+    if(Date.now() - (c.at||0) > 30*24*3600*1000) return false;
     profile=Object.assign(profile,c.profile||{});
-    bank=c.bank||[]; parts=c.parts||[]; projects=c.projects||[];
-    projectParts=c.projectParts||[]; fitness=c.fitness||[];
+    bank=Array.isArray(c.bank)?c.bank:[]; parts=Array.isArray(c.parts)?c.parts:[];
+    projects=Array.isArray(c.projects)?c.projects:[];
+    projectParts=Array.isArray(c.projectParts)?c.projectParts:[];
+    fitness=Array.isArray(c.fitness)?c.fitness:[];
     dataLoaded=true; return true; }catch(e){ return false; }
 }
 /* Update only a dashboard map card in place (auto-refresh path):
@@ -215,6 +258,7 @@ function updateMapCard(kind){
   restoreFormState(true);
   const u=document.querySelector(".maps-updated");
   if(u) u.textContent=mapsUpdatedLabel();
+  if(kind==="hackatime") updateCodedTodayTile();
   return true;
 }
 let openProjectId = null; // project detail view (parts show only inside)
@@ -590,7 +634,7 @@ function countFormat(el, v){
 function initAnimations(switched){
   /* staggered card entrance (section switch) */
   if(switched && !reducedMotion()){
-    const sel = ".title-row,.dash-hero,.onboard-card,.card,.info,.hero-dark,.strip,.item,.empty,.panel-h,.section-h";
+    const sel = ".title-row,.dash-hero,.card,.info,.hero-dark,.empty,.panel-h,.section-h";
     const els = [...document.querySelectorAll("#app " + sel.split(",").join(",#app "))]
       .filter(el => !el.parentElement.closest(sel)); // skip nested (e.g. items inside a project card)
     els.forEach((el,i)=>{ el.style.setProperty("--i", Math.min(i,11)); el.classList.add("stagger-in"); });
@@ -627,7 +671,8 @@ function initAnimations(switched){
 /* ---------------- boot / auth ---------------- */
 async function boot(){
   if(!navigator.onLine) setTimeout(()=>toast("You are offline. Changes may not save until you reconnect.", "info"), 600);
-  if(!configured || !sb) return renderSetup();
+  if(!configured) return renderSetup();
+  if(!sb) return renderSetup("The sign-in library could not load. Check your connection, then reload.");
   initDeepLinks();
   sb.auth.onAuthStateChange((event, session)=>{
     const next = session ? session.user : null;
@@ -636,31 +681,40 @@ async function boot(){
     if(user){ bootedUserId=user.id; if(hydrateSnapshot()) render(); loadAll(); }
     else { bootedUserId=null; dataLoaded=false; stopMapsAutoRefresh(); renderAuth(); }
   });
-  const { data } = await sb.auth.getSession();
-  user = data.session ? data.session.user : null;
+  const oauthErr = (() => { try {
+    const q = new URLSearchParams(location.search);
+    const h = new URLSearchParams((location.hash||"").replace(/^#/,""));
+    const m = q.get("error_description") || h.get("error_description") ||
+              q.get("error") || h.get("error");
+    if(m) history.replaceState(null, "", location.pathname);
+    return m ? decodeURIComponent(String(m).replace(/\+/g," ")) : "";
+  } catch(e){ return ""; } })();
+  try {
+    const { data } = await withTimeout(sb.auth.getSession(), 12000, "Sign-in check");
+    user = data.session ? data.session.user : null;
+  } catch(e){
+    console.error(e);
+    if(!user) renderAuth(oauthErr ||
+      "Sign-in check took too long. Check your connection, then try again.");
+    return;
+  }
   if(user){ if(bootedUserId!==user.id){ bootedUserId=user.id;
       if(hydrateSnapshot()) render(); loadAll(); } }
-  else renderAuth();
+  else renderAuth(oauthErr);
 }
-function renderSetup(){
+function renderSetup(msg){
   document.title = "My Developer Hub";
   $("#app").innerHTML = `<div class="center" id="main" tabindex="-1"><div class="auth-card">
     <div class="logo">My Developer Hub</div>
     <h1>Almost ready</h1>
-    <p class="muted">This app is not set up yet. Please check back soon.</p>
+    <p class="muted">${esc(msg || "This app is not set up yet. Please check back soon.")}</p>
     <button class="pill" style="margin-top:16px" onclick="location.reload()">Reload</button>
   </div></div>`;
 }
 const ICON = {
-  mail:'<svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="3" fill="var(--accent)"/><path d="m4 7 8 6 8-6" stroke="var(--accent-ink)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>',
-  lock:'<svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><rect x="5" y="10" width="14" height="10" rx="3" fill="var(--accent)"/><path d="M8 10V7a4 4 0 0 1 8 0v3" stroke="var(--accent)" stroke-width="2.4"/><circle cx="12" cy="15" r="2" fill="var(--accent-ink)"/></svg>',
-  user:'<svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="12" cy="8" r="4" fill="var(--accent)"/><path d="M4 20c1.5-3.6 4.5-5 8-5s6.5 1.4 8 5" fill="var(--accent)"/></svg>',
-  cal:'<svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="3" fill="var(--accent)"/><path d="M3 10h18M8 3v4M16 3v4" stroke="var(--accent-ink)" stroke-width="2" stroke-linecap="round"/></svg>',
-  eye:'<svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M2 12s3.5-6 10-6 10 6 10 6-3.5 6-10 6S2 12 2 12Z" stroke="var(--hm3)" stroke-width="1.8"/><circle cx="12" cy="12" r="3" stroke="var(--hm3)" stroke-width="1.8"/></svg>',
   github:'<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 .297c-6.63 0-12 5.373-12 12 0 5.303 3.438 9.8 8.205 11.385.6.113.82-.258.82-.577 0-.285-.01-1.04-.015-2.04-3.338.724-4.042-1.61-4.042-1.61C4.422 18.07 3.633 17.7 3.633 17.7c-1.087-.744.084-.729.084-.729 1.205.084 1.838 1.236 1.838 1.236 1.07 1.835 2.809 1.305 3.495.998.108-.776.417-1.305.76-1.605-2.665-.3-5.466-1.332-5.466-5.93 0-1.31.465-2.38 1.235-3.22-.135-.303-.54-1.523.105-3.176 0 0 1.005-.322 3.3 1.23.96-.267 1.98-.399 3-.405 1.02.006 2.04.138 3 .405 2.28-1.552 3.285-1.23 3.285-1.23.645 1.653.24 2.873.12 3.176.765.84 1.23 1.91 1.23 3.22 0 4.61-2.805 5.625-5.475 5.92.42.36.81 1.096.81 2.22 0 1.606-.015 2.896-.015 3.286 0 .315.21.69.825.57C20.565 22.092 24 17.592 24 12.297c0-6.627-5.373-12-12-12"/></svg>',
   google:'<svg viewBox="0 0 48 48" aria-hidden="true"><path fill="#FFC107" d="M43.6 20.1H42V20H24v8h11.3C33.7 32.7 29.2 36 24 36c-6.6 0-12-5.4-12-12s5.4-12 12-12c3.1 0 5.8 1.2 8 3l5.7-5.7C34.3 6.1 29.3 4 24 4 13 4 4 13 4 24s9 20 20 20 20-9 20-20c0-1.3-.1-2.6-.4-3.9Z"/><path fill="#FF3D00" d="m6.3 14.7 6.6 4.8C14.7 15.1 19 12 24 12c3.1 0 5.8 1.2 8 3l5.7-5.7C34.3 6.1 29.3 4 24 4 16.3 4 9.7 8.3 6.3 14.7Z"/><path fill="#4CAF50" d="M24 44c5.2 0 9.9-2 13.4-5.2l-6.2-5.2C29.2 35.1 26.7 36 24 36c-5.2 0-9.6-3.3-11.3-8l-6.5 5C9.5 39.6 16.2 44 24 44Z"/><path fill="#1976D2" d="M43.6 20.1H42V20H24v8h11.3c-.8 2.2-2.2 4.2-4.1 5.6l6.2 5.2C36.9 39.2 44 34 44 24c0-1.3-.1-2.6-.4-3.9Z"/></svg>'
 };
-const field = (icon, input, eye) => `<div class="field"><span class="field-ic" aria-hidden="true">${ICON[icon]}</span>${input}${eye?`<button type="button" class="eye-btn" data-eye="${eye}" aria-label="Show password" aria-pressed="false">${ICON.eye}</button>`:""}</div>`;
 
 const authCloud = (title, text) => `<aside class="auth-cloud">
       <svg class="cloud-wave cloud-top" viewBox="0 0 600 220" preserveAspectRatio="none" aria-hidden="true">
@@ -680,15 +734,6 @@ const authCloud = (title, text) => `<aside class="auth-cloud">
         <path fill="url(#cg2)" d="M0,220 H600 V110 C545,70 505,140 455,108 C410,80 382,138 332,112 C288,90 258,142 208,116 C163,94 132,140 82,120 C46,106 20,122 0,108 Z"/>
       </svg>
     </aside>`;
-const bindEyes = () => document.querySelectorAll("[data-eye]").forEach(b => b.onclick = () => {
-  const input = document.getElementById(b.dataset.eye);
-  if(!input) return;
-  const show = input.type === "password";
-  input.type = show ? "text" : "password";
-  b.setAttribute("aria-pressed", show);
-  b.setAttribute("aria-label", show ? "Hide password" : "Show password");
-  input.focus();
-});
 
 function renderAuth(msg, ok){
   document.title = "Sign in · My Developer Hub";
@@ -722,23 +767,28 @@ function renderAuth(msg, ok){
       const provider = btn.dataset.provider;
       const label = provider === "google" ? "Google" : "GitHub";
       const done = beginBusy(e.currentTarget, "Opening " + label + "…");
+      const others = [...document.querySelectorAll("[data-provider]")];
+      others.forEach(b => { b.disabled = true; });
+      const friendly = m => /not enabled|unsupported|provider/i.test(m || "")
+        ? label + " sign-in is not enabled yet. Please use the other button for now."
+        : (m || (label + " sign-in could not open. Please try again."));
       try {
         if(isNativeApp()){
-          const { data, error } = await sb.auth.signInWithOAuth({ provider,
-            options:{ redirectTo: APP_DEEP_LINK, skipBrowserRedirect:true } });
-          if(error) return setMsg(error.message);
+          const { data, error } = await withTimeout(sb.auth.signInWithOAuth({ provider,
+            options:{ redirectTo: APP_DEEP_LINK, skipBrowserRedirect:true } }),
+            15000, label + " sign-in");
+          if(error) return setMsg(friendly(error.message));
           const Browser = window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.Browser;
           if(data && data.url && Browser && Browser.open) await Browser.open({ url: data.url });
           else if(data && data.url) window.open(data.url, "_system");
+          else setMsg(label + " sign-in could not open. Please try again.");
         } else {
-          const { error } = await sb.auth.signInWithOAuth({ provider,
-            options:{ redirectTo: oauthRedirectTo() } });
-          if(error) setMsg(/not enabled|unsupported|provider/i.test(error.message || "")
-            ? label + " sign-in is not enabled yet. Please use another button for now."
-            : error.message);
+          const { error } = await withTimeout(sb.auth.signInWithOAuth({ provider,
+            options:{ redirectTo: oauthRedirectTo() } }), 15000, label + " sign-in");
+          if(error) setMsg(friendly(error.message));
         }
-      } catch(err){ setMsg(err.message || (label + " sign-in could not open.")); }
-      finally { done(); }
+      } catch(err){ setMsg(friendly(err.message)); }
+      finally { done(); others.forEach(b => { b.disabled = false; }); }
     };
   });
   initTilt();
@@ -760,15 +810,23 @@ function renderBanned(){
     <button class="pill accent" style="margin-top:18px" onclick="signOut(this)">Sign out</button>
   </div></div>`;
 }
+let banCheckAt = 0, banCheckPromise = null;
 async function checkBanned(){
   if(!user) return false;
+  if(banCheckPromise) return banCheckPromise;
+  if(Date.now() - banCheckAt < 60000) return profile.banned === true;
+  banCheckAt = Date.now();
+  banCheckPromise = (async () => {
   try{
-    const {data,error} = await sb.from("profiles").select("*").eq("id",user.id).maybeSingle();
+    const {data,error} = await withTimeout(
+      sb.from("profiles").select("*").eq("id",user.id).maybeSingle(), 10000, "Account check");
     if(error || !data) return false; // column/table fallback: never lock out on error
     profile = Object.assign(profile,data);
     if(data.banned === true){ renderBanned(); return true; }
   }catch(e){ console.error("ban check failed",e); }
   return false;
+  })();
+  try { return await banCheckPromise; } finally { banCheckPromise = null; }
 }
 let banListenersOn=false;
 function startBanWatch(){
@@ -795,10 +853,13 @@ async function loadAllInner(){
     ["Projects", () => sb.from("project_parts").select("*").order("created_at",{ascending:true})],
     ["Fitness", () => sb.from("fitness_logs").select("*").order("log_date",{ascending:false})]
   ];
+  const loadUserId = user && user.id;
   const results = await Promise.all(jobs.map(async ([label, run]) => {
-    try { const r = await run(); if(r.error) throw r.error; return {label, data:r.data}; }
+    try { const r = await withTimeout(run(), 15000, label + " load");
+      if(r.error) throw r.error; return {label, data:r.data}; }
     catch(e){ console.error("loadAll: " + label + " failed", e); return {label, data:null, error:e}; }
   }));
+  if(!user || user.id !== loadUserId) return;
   const [p,b,pa,pr,pp,f] = results;
   const failed = [...new Set(results.filter(r=>r.error).map(r=>r.label))];
   try{
@@ -810,9 +871,9 @@ async function loadAllInner(){
       if((profile.age === null || profile.age === undefined) && meta.age) fill.age = Number(meta.age);
       if(Object.keys(fill).length){
         try{
-          let up = await sb.from("profiles").update(fill).eq("id",user.id);
+          let up = await withTimeout(sb.from("profiles").update(fill).eq("id",user.id), 10000, "Profile save");
           if(up.error && "age" in fill){ delete fill.age;
-            if(Object.keys(fill).length) up = await sb.from("profiles").update(fill).eq("id",user.id); }
+            if(Object.keys(fill).length) up = await withTimeout(sb.from("profiles").update(fill).eq("id",user.id), 10000, "Profile save"); }
           if(!up.error) Object.assign(profile, fill); else console.error("profile fill failed", up.error);
         }catch(e){ console.error("profile fill failed", e); }
       }
@@ -825,7 +886,7 @@ async function loadAllInner(){
       ];
       for(const row of attempts){
         try{
-          const ins = await sb.from("profiles").insert(row).select().single();
+          const ins = await withTimeout(sb.from("profiles").insert(row).select().single(), 10000, "Profile setup");
           if(!ins.error){ profile = Object.assign(profile,ins.data); break; }
           console.error("profile insert failed", ins.error);
         }catch(e){ console.error("profile insert failed", e); }
@@ -849,7 +910,7 @@ async function loadAllInner(){
     <button class="pill accent" style="margin-top:16px" onclick="location.reload()">Try again</button></div></div>`;
     return;
   }
-  if(failed.length) toast(failed.join(", ") + " could not load \u2014 showing the rest of your hub", true);
+  if(failed.length) toast(failed.join(", ") + " could not load \u2014 showing the rest of your hub. Reload to retry.", "error");
   try{ loadGitHub(); }catch(e){ console.error(e); }
   if(profile.hackatime_key) try{ loadHackatime(); }catch(e){ console.error(e); }
   startMapsAutoRefresh();
@@ -917,10 +978,7 @@ function parseHackaSpans(spans, today){
   (Array.isArray(spans) ? spans : []).forEach(sp => {
     const t = num(sp && (sp.start_time ?? sp.start));
     if(!t) return;
-    let d = "";
-    try { d = new Intl.DateTimeFormat("en-CA",{timeZone:"Asia/Dhaka",
-      year:"numeric",month:"2-digit",day:"2-digit"}).format(new Date(t * 1000)); }
-    catch(e){ d = new Date(t * 1000).toISOString().slice(0,10); }
+    const d = new Date(t * 1000 + 6*3600*1000).toISOString().slice(0,10); // Dhaka UTC+6
     byDate[d] = (byDate[d] || 0) + Math.max(0, num(sp.duration));
   });
   const days = [];
@@ -929,25 +987,25 @@ function parseHackaSpans(spans, today){
   return days;
 }
 async function loadHackatime(btn, force){
-  const key = normalizeHackaInput(profile.hackatime_key); if(!key) return;
-  if(hackaLoading && !btn) return hackaLoading;
-  if(!force && !btn){
-    try { const c = JSON.parse(localStorage.getItem(hackaCacheKey(key)) || "null");
-      if(c && c.data && Array.isArray(c.data.days) && !c.data.error &&
-         Date.now() - c.at < MAPS_TTL_MS){ hacka = c.data;
-        hackaUpdatedAt = c.at; updateMapCard("hackatime"); return; } } catch(e){}
-  }
+  const key = normalizeHackaInput(profile.hackatime_key);
+  if(!key){ hacka = null; updateCodedTodayTile(); return; }
+  if(hackaLoading) return hackaLoading;
+  /* Cache: fresh -> use it; stale-but-today -> show last known time
+     instantly, then refresh below (never stuck on Loading). */
+  try { const c = JSON.parse(localStorage.getItem(hackaCacheKey(key)) || "null");
+    if(c && c.data && Array.isArray(c.data.days) && c.data.days.length && !c.data.error &&
+       c.data.days[c.data.days.length-1].date === dhakaToday()){
+      hacka = c.data; hackaUpdatedAt = c.at || 0;
+      if(!force && !btn && Date.now() - c.at < MAPS_TTL_MS){
+        updateMapCard("hackatime"); return; }
+      updateMapCard("hackatime"); } } catch(e){}
   hackaLoading = (async () => {
+  updateCodedTodayTile();
   const done = beginBusy(btn, btn && btn.classList.contains("round") ? "" : "Loading…");
   const today = dhakaToday(), start = shiftDate(today, -27);
   const isKey = isHackaKey(key);
-  const getJson = async (url, auth) => {
-    const r = await fetch(url, { cache:"no-store",
-      headers: auth ? { Authorization:"Bearer " + key } : {} });
-    let j = null; try { j = await r.json(); } catch(e){}
-    if(!r.ok){ const err = new Error("Hackatime " + r.status); err.status = r.status; throw err; }
-    return j || {};
-  };
+  const getJson = (url, auth) => fetchJsonTimeout(url,
+    { cache:"no-store", headers: auth ? { Authorization:"Bearer " + key } : {} }, 12000);
   try{
     let days = null, langs = [], todayField = null, weekField = null;
     if(isKey){
@@ -1013,14 +1071,21 @@ async function loadHackatime(btn, force){
       JSON.stringify({at:hackaUpdatedAt, data:hacka})); } catch(e){}
   }catch(e){
     const st = e && e.status;
-    const kind = (st === 401 || st === 403) ? (isKey ? "auth" : "private")
-      : st === 404 ? "notfound" : st ? "server" : "network";
+    const kind = (e && e.kind) || ((st === 401 || st === 403) ? (isKey ? "auth" : "private")
+      : st === 404 ? "notfound" : st ? "server" : "network");
     console.error("Hackatime load failed", kind, st || "");
-    hacka = { error:true, kind, days:[], langs:[] };
+    /* Keep last good time on a refresh failure; only show the error
+       state when we have nothing real to show. */
+    if(!(hacka && !hacka.error && Array.isArray(hacka.days) && hacka.days.length))
+      hacka = { error:true, kind, days:[], langs:[] };
     hackaUpdatedAt = Date.now(); // don't hammer a failing key every tick
   }
   done();
-  if(!updateMapCard("hackatime") && section==="dashboard" && !inputsDirtyOrFocused()) render();
+  /* Always resolve hero tile + map card, even if typing elsewhere. */
+  const cardUpdated = updateMapCard("hackatime");
+  updateCodedTodayTile();
+  if(!cardUpdated && section==="dashboard" && !inputsDirtyOrFocused()) render();
+  updateCodedTodayTile();
   })();
   try { return await hackaLoading; } finally { hackaLoading = null; }
 }
@@ -1032,19 +1097,18 @@ async function loadGitHub(force){
   if(ghLoading) return ghLoading;
   const ghYear = new Date().getFullYear();
   const cacheKey = "devhub-gh-" + name.toLowerCase() + "-" + ghYear;
-  if(!force){
-    try { const c = JSON.parse(localStorage.getItem(cacheKey) || "null");
-      if(c && c.data && Array.isArray(c.data.days) && Date.now() - c.at < GH_TTL_MS){ gh = c.data;
-        ghUpdatedAt = c.at; updateMapCard("github"); return; }
-    } catch(e){}
-  }
+  try { const c = JSON.parse(localStorage.getItem(cacheKey) || "null");
+    if(c && c.data && Array.isArray(c.data.days) && c.data.days.length && !c.data.error){
+      gh = c.data; ghUpdatedAt = c.at || 0; updateMapCard("github");
+      if(!force && Date.now() - c.at < GH_TTL_MS) return; }
+  } catch(e){}
   ghLoading = (async () => {
   const done = beginBusy(null, "");
   try {
-    const cr = await fetch("https://github-contributions-api.jogruber.de/v4/" +
-      encodeURIComponent(name) + "?y=" + ghYear + "&t=" + Date.now(), { cache: "no-store" });
-    if(!cr.ok) throw new Error("GitHub " + cr.status);
-    const cj = await cr.json();
+    const cj = await fetchJsonTimeout(
+      "https://github-contributions-api.jogruber.de/v4/" +
+      encodeURIComponent(name) + "?y=" + ghYear + "&t=" + Date.now(),
+      { cache: "no-store" }, 12000);
     const days = (Array.isArray(cj.contributions) ? cj.contributions : []).map(d => ({date:d.date, count:num(d.count), level:num(d.level)}));
     // Calendar year Jan-Dec: streak counts back from today, not Dec 31.
     let todayIdx = days.findIndex(d => d.date === todayStr());
@@ -1059,7 +1123,10 @@ async function loadGitHub(force){
            streak: streakN, days, user: name, year: ghYear };
     ghUpdatedAt = Date.now();
     try { localStorage.setItem(cacheKey, JSON.stringify({at:ghUpdatedAt, data:gh})); } catch(e){}
-  } catch(e){ gh = { error:true, days:[], user:name }; }
+  } catch(e){ console.error("GitHub load failed", e);
+    if(!(gh && !gh.error && Array.isArray(gh.days) && gh.days.length))
+      gh = { error:true, days:[], user:name };
+    ghUpdatedAt = Date.now(); }
   done();
   if(!updateMapCard("github") && section==="dashboard" && !inputsDirtyOrFocused()) render();
   })();
@@ -1144,6 +1211,7 @@ window.saveGoals = e => { e.preventDefault();
   if(!isFinite(cn) || cn < 0 || cn > 1440 || (cn > 0 && cn < 1))
     return toast("Daily coding goal must be between 1 and 1440 minutes, or empty.", "error");
   lsSetNum("devhub-coding-goal-min", Math.round(cn));
+  clearFormFields(["goalCoding"]);
   toast("Coding goal saved on this device"); render(); };
 
 /* ---- CSV export (savings + parts) ---- */
@@ -1172,12 +1240,29 @@ window.exportPartsCsv = () => {
   toast("Parts CSV downloaded"); };
 
 /* ---- dashboard hero ---- */
+/* Single source for the hero tile: never infinite "Loading".
+   No username -> prompt, error -> check settings, else real time.
+   "Loading" only while a fetch is actually in flight (fetch has a
+   12s timeout, so it always resolves to time/error). */
+function codedTodayLabel(){
+  if(hacka && !hacka.error) return hrs(hacka.todaySec);
+  if(!normalizeHackaInput(profile.hackatime_key)) return "Set in Settings";
+  if(hacka && hacka.error) return "Check Settings";
+  return hackaLoading ? "Loading" : "Tap Refresh";
+}
+function updateCodedTodayTile(){
+  const el=document.querySelector("[data-coded-today]");
+  if(!el) return false;
+  const v=codedTodayLabel(); el.textContent=v;
+  const btn=el.closest("button");
+  if(btn) btn.setAttribute("aria-label","Coded today: "+v);
+  return true;
+}
 function dashboardHero(ongoing){
   const t = fitOn(todayStr());
   const date = new Date().toLocaleDateString(undefined,
     { weekday:"long", day:"numeric", month:"long", year:"numeric" });
-  const coding = hacka && !hacka.error ? hrs(hacka.todaySec)
-    : profile.hackatime_key ? "Loading" : "Not set up";
+  const coding = codedTodayLabel();
   const stats = [
     { icon:"bank", label:"Electronics savings", val:fmt(balance()), go:"bank" },
     { icon:"code", label:"Coded today", val:coding, go:"dashboard" },
@@ -1201,7 +1286,7 @@ function dashboardHero(ongoing){
     <div class="hero-stats">${stats.map(s => `
       <button class="hero-stat" onclick="go('${s.go}')" aria-label="${esc(s.label)}: ${esc(s.val)}">
         <span class="hero-stat-top">${icon(s.icon)}${esc(s.label)}</span>
-        <span class="hero-stat-val">${esc(s.val)}</span>
+        <span class="hero-stat-val"${s.label==="Coded today"?' data-coded-today':""}>${esc(s.val)}</span>
       </button>`).join("")}</div>
   </section>`;
 }
@@ -1303,7 +1388,7 @@ function positionNavThumb(){
 function initTilt(){
   if(!matchMedia("(pointer:fine)").matches ||
      matchMedia("(prefers-reduced-motion: reduce)").matches) return;
-  document.querySelectorAll(".card,.info,.hero-dark,.dash-hero,.item,.auth-card,.auth-shell,.strip").forEach(el => {
+  document.querySelectorAll(".info,.hero-dark,.dash-hero,.auth-shell").forEach(el => {
     if(el._tilt) return; el._tilt = true; el.classList.add("tilt");
     const max = el.classList.contains("auth-card") || el.classList.contains("auth-shell") ? 2.2
       : el.classList.contains("dash-hero") ? 2.4 : 5.5;
@@ -1311,7 +1396,7 @@ function initTilt(){
     const reset = () => {
       if(raf) cancelAnimationFrame(raf); raf = 0;
       el.classList.remove("tilt-on");
-      el.style.transform = ""; el.style.filter = "";
+      el.style.transform = "";
       el.style.setProperty("--mx", "50%"); el.style.setProperty("--my", "50%");
     };
     el.addEventListener("pointermove", e => {
@@ -1330,7 +1415,6 @@ function initTilt(){
         el.style.setProperty("--mx", (nx * 100).toFixed(1) + "%");
         el.style.setProperty("--my", (ny * 100).toFixed(1) + "%");
         el.style.transform = `perspective(850px) rotateX(${(-(ny - .5) * max).toFixed(2)}deg) rotateY(${((nx - .5) * max).toFixed(2)}deg) translateY(-3px)`;
-        el.style.filter = "brightness(1.04)";
       });
     });
     el.addEventListener("pointerleave", reset);
@@ -1340,7 +1424,7 @@ function initTilt(){
 (function(){
   let sx=null, sy=null;
   addEventListener("touchstart", e => {
-    if(!user || recoveryMode || drawerOpen){ sx=null; return; }
+    if(!user || drawerOpen){ sx=null; return; }
     const x=e.touches[0].clientX;
     if(x<26 || x>innerWidth-26){ sx=x; sy=e.touches[0].clientY; } else sx=null;
   }, {passive:true});
@@ -1420,9 +1504,12 @@ function githubMap(){
   if(!name) return `<div class="big">—</div>
     <p class="muted" style="margin-top:10px">Add your GitHub username in <b>Settings</b> to see your contribution map here.</p>
     <button class="pill" style="margin-top:14px" onclick="goFocus('settings','#sgh')">Add GitHub username</button>`;
-  if(!gh) return `<div class="skel" style="height:44px;width:min(220px,70%)"></div>
+  if(!gh) return ghLoading
+    ? `<div class="skel" style="height:44px;width:min(220px,70%)"></div>
     <div class="skel" style="height:104px;margin-top:14px"></div>
-    <p class="muted" style="margin-top:10px">Loading GitHub map for ${esc(name)}...</p>`;
+    <p class="muted" style="margin-top:10px">Loading GitHub map for ${esc(name)}...</p>`
+    : `<div class="big">—</div><p class="muted" style="margin-top:10px">GitHub map not loaded yet.</p>
+    <button class="pill" style="margin-top:14px" onclick="refreshGitHub(this)">Load GitHub map</button>`;
   if(gh.error || !Array.isArray(gh.days) || !gh.days.length) return `<div class="big">—</div>
     <p class="muted" style="margin-top:10px">Could not load GitHub for <b>${esc(name)}</b>. Check the username in Settings, then try again.</p>
     <button class="pill" style="margin-top:14px" onclick="refreshGitHub(this)">Try again</button>`;
@@ -1438,13 +1525,18 @@ function hackatimeMap(){
   if(!profile.hackatime_key)
     return `<div class="big">—</div><p class="muted" style="margin-top:10px">Add your Hackatime username, hackati.me link or API key in <b>Settings</b> to see your coding map here.</p>
       <button class="pill" style="margin-top:14px" onclick="go('settings')">Open Settings</button>${codingGoalStrip()}`;
-  if(!hacka) return `<div class="skel" style="height:44px;width:min(220px,70%)"></div>
+  if(!hacka) return hackaLoading
+    ? `<div class="skel" style="height:44px;width:min(220px,70%)"></div>
     <div class="skel" style="height:104px;margin-top:14px"></div>
-    <p class="muted" style="margin-top:10px">Loading Hackatime...</p>`;
+    <p class="muted" style="margin-top:10px">Loading Hackatime...</p>`
+    : `<div class="big">—</div><p class="muted" style="margin-top:10px">Set your Hackatime username in Settings, or tap Try again.</p>
+    <button class="pill" style="margin-top:14px" onclick="loadHackatime(this,true)">Try again</button>
+    <button class="pill" style="margin-top:14px" onclick="go('settings')">Open Settings</button>${codingGoalStrip()}`;
   if(hacka.error || !Array.isArray(hacka.days) || !hacka.days.length){
     const msg = hacka.kind === "auth" ? "Hackatime rejected that API key. Paste a fresh key from hackatime.hackclub.com Settings (or the api_key line in ~/.wakatime.cfg) in <b>Settings</b>."
       : hacka.kind === "private" ? "That Hackatime profile is private. Use your Hackatime API key in <b>Settings</b> instead of a username."
       : hacka.kind === "notfound" ? "Hackatime user not found. Check the username/ID, or use your Hackatime API key in <b>Settings</b>."
+      : hacka.kind === "timeout" ? "Hackatime took too long to respond. Check your connection, then try again."
       : hacka.kind === "network" ? "Could not reach Hackatime. Check your connection, then try again."
       : "Hackatime is not responding right now. Try again in a minute.";
     return `<div class="big">—</div><p class="muted" style="margin-top:10px">${msg}</p>
@@ -1472,7 +1564,8 @@ function fitnessMap(){
   const yr = new Date().getFullYear(), daysYear = [];
   for(let d = new Date(yr,0,1); d.getFullYear() === yr; d.setDate(d.getDate()+1))
     daysYear.push(yr+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0"));
-  const cells = daysYear.map(d=>{ const f = fitOn(d); const m = num(f.exercise_minutes);
+  const fitByDate = new Map(fitness.map(f=>[f.log_date,f]));
+  const cells = daysYear.map(d=>{ const f = fitByDate.get(d) || {}; const m = num(f.exercise_minutes);
     return { date:d, level: m===0?0:m<15?1:m<30?2:m<60?3:4,
       tip: relDateLabel(d)+" · "+(m?m+" min exercise":"no exercise") }; });
   const yearMinutes = fitness.filter(f=>String(f.log_date||"").startsWith(todayStr().slice(0,4)))
@@ -1573,8 +1666,8 @@ function viewBank(){
     </div>
   </div>
   <h2 class="section-h">Savings history</h2>
-  <input type="search" class="search" aria-label="Search savings history" autocomplete="off" placeholder="Search savings history…" value="${esc(bankQuery)}"
-    oninput="bankQuery=this.value;render();const s=document.querySelector('.search');s.focus();s.setSelectionRange(s.value.length,s.value.length)">
+  <input type="search" class="search" id="bankSearch" aria-label="Search savings history" autocomplete="off" placeholder="Search savings history…" value="${esc(bankQuery)}"
+    oninput="bankQuery=this.value;queueSearchRender()">
   <div class="list">${rows.length ? rows.map(t=>`
     <div class="item"><span class="chip" aria-hidden="true">${icon(num(t.amount)>=0?"arrowDown":"arrowUp")}</span>
       <div class="grow"><div class="name">${esc(t.note||(num(t.amount)>=0?"Add savings":"Spend"))}</div>
@@ -1695,8 +1788,8 @@ function viewParts(){
     </form>
   </div>
   <h2 class="section-h">In stock</h2>
-  <input type="search" class="search" aria-label="Search parts" autocomplete="off" placeholder="Search parts…" value="${esc(partsQuery)}"
-    oninput="partsQuery=this.value;render();const s=document.querySelector('.search');s.focus();s.setSelectionRange(s.value.length,s.value.length)">
+  <input type="search" class="search" id="partsSearch" aria-label="Search parts" autocomplete="off" placeholder="Search parts…" value="${esc(partsQuery)}"
+    oninput="partsQuery=this.value;queueSearchRender()">
   <div class="list">${stock.length?stock.map(partItem).join(""):(partsQuery
     ? emptyState("search","No matches","No part in stock matches your search.")
     : emptyState("parts","No parts yet","Add your first part above — ESP32, servo, LED, anything."))}</div>`;
@@ -1740,7 +1833,9 @@ function setPendingPartImage(file){
   pendingPartImage = file || null;
   const empty = $("#pdropEmpty"), prev = $("#pdropPreview"), img = $("#pimgPreview");
   if(!empty) return;
-  if(file){ img.src = URL.createObjectURL(file); empty.style.display="none"; prev.style.display="block"; }
+  if(img._objUrl){ URL.revokeObjectURL(img._objUrl); img._objUrl = null; }
+  if(file){ img._objUrl = URL.createObjectURL(file); img.src = img._objUrl;
+    empty.style.display="none"; prev.style.display="block"; }
   else { img.removeAttribute("src"); empty.style.display="block"; prev.style.display="none"; }
 }
 function wirePartImagePicker(){
@@ -1753,6 +1848,7 @@ function wirePartImagePicker(){
   ["dragleave","drop"].forEach(ev => drop.addEventListener(ev, e => { e.preventDefault(); drop.classList.remove("drag-over"); }));
   drop.addEventListener("drop", e => setPendingPartImage(e.dataTransfer.files[0]));
   const rm = $("#pimgRemove"); if(rm) rm.onclick = e => { e.stopPropagation(); input.value=""; setPendingPartImage(null); };
+  if(pendingPartImage) setPendingPartImage(pendingPartImage);
 }
 window.addPart = async e => {
   e.preventDefault();
@@ -1948,18 +2044,21 @@ window.usePart = async (e,projectId) => { e.preventDefault();
       {project_id:projectId,part_id:part.id,name:part.name,quantity:qty,price:part.price,needed:false}).select().single();
     if(error) return fail(error);
     const up=await sb.from("parts").update({quantity:num(part.quantity)-qty}).eq("id",part.id);
-    if(up.error) return fail(up.error);
+    if(up.error){ await sb.from("project_parts").delete().eq("id",data.id); return fail(up.error); }
     part.quantity=num(part.quantity)-qty; projectParts.push(data); toast("Part added, stock updated"); render();
   } finally { done(); } };
 window.returnPart = async (id,btn) => { const pp=projectParts.find(x=>x.id===id); if(!pp) return;
   const done=beginBusy(btn,"Returning…");
   try {
-    const {error}=await sb.from("project_parts").delete().eq("id",id);
-    if(error) return fail(error);
     const part=parts.find(p=>p.id===pp.part_id);
-    if(part){ const back = num(part.quantity)+num(pp.quantity);
+    let back = null;
+    if(part){ back = num(part.quantity)+num(pp.quantity);
       const up = await sb.from("parts").update({quantity:back}).eq("id",part.id);
-      if(up.error) return fail(up.error); part.quantity=back; }
+      if(up.error) return fail(up.error); }
+    const {error}=await sb.from("project_parts").delete().eq("id",id);
+    if(error){ if(part) await sb.from("parts").update({quantity:num(part.quantity)}).eq("id",part.id);
+      return fail(error); }
+    if(part) part.quantity=back;
     projectParts=projectParts.filter(x=>x.id!==id); toast("Returned to stock"); render();
   } finally { done(); } };
 
@@ -2060,13 +2159,14 @@ window.saveSettings = async e => { e.preventDefault();
     const ghName = $("#sgh").value.trim().replace(/^@/, "");
     try { localStorage.setItem("devhub-github", ghName); } catch(e){}
     try { await sb.auth.updateUser({ data:{ github: ghName } }); } catch(e){}
+    clearFormFields(["sname","sage","scur","sgh","shack"]);
     toast("Settings saved");
     hacka=null; gh=null; ghUpdatedAt=0; hackaUpdatedAt=0; loadGitHub(true); if(profile.hackatime_key) loadHackatime(null, true); render();
   } finally { done(); } };
 window.signOut = async btn => {
   const done=beginBusy(btn,"Signing out…");
   try { await sb.auth.signOut(); } finally { done(); }
-  bank=[]; parts=[]; projects=[]; projectParts=[]; fitness=[]; formState.clear(); sectionScroll.clear(); dataLoaded=false; bootedUserId=null;
+  bank=[]; parts=[]; projects=[]; projectParts=[]; fitness=[]; formState.clear(); dirtyFormKeys.clear(); sectionScroll.clear(); banCheckAt=0; dataLoaded=false; bootedUserId=null;
   try{ localStorage.removeItem(snapshotKey()); }catch(e){}
   stopMapsAutoRefresh(); gh=null; hacka=null; ghUpdatedAt=0; hackaUpdatedAt=0;
   bankQuery=""; partsQuery=""; drawerOpen=false; section="dashboard";
@@ -2091,20 +2191,22 @@ window.importBackup = async e => {
       toast("Not enough savings — this backup would make your balance minus", "error");
       e.target.value=""; return;
     }
-    const strip=rows=>(Array.isArray(rows)?rows:[]).map(({id,user_id,created_at,...r})=>r);
+    const pick=(rows,keys)=>(Array.isArray(rows)?rows.slice(0,2000):[]).map(r=>{
+      const o={}; keys.forEach(k=>{ if(r && r[k]!==undefined) o[k]=r[k]; }); return o; });
     const run=async q=>{ const {error}=await q; if(error) throw error; };
-    if(d.bank?.length) await run(sb.from("bank_transactions").insert(strip(d.bank)));
-    if(d.parts?.length) await run(sb.from("parts").insert(strip(d.parts)));
+    if(d.bank?.length) await run(sb.from("bank_transactions").insert(pick(d.bank,["amount","note","txn_date"])));
+    if(d.parts?.length) await run(sb.from("parts").insert(pick(d.parts,["name","quantity","price","image_url","needed"])));
     if(d.projects?.length){
-      const {data:made,error}=await sb.from("projects").insert(strip(d.projects)).select();
+      const {data:made,error}=await sb.from("projects").insert(pick(d.projects,["name","progress","status","description"])).select();
       if(error) throw error;
       const idMap={}; (d.projects||[]).forEach((old,i)=>{ if(made && made[i]) idMap[old.id]=made[i].id; });
       const pp=(Array.isArray(d.project_parts)?d.project_parts:[])
         .filter(r=>idMap[r.project_id])
-        .map(({id,user_id,created_at,part_id,...r})=>({...r,project_id:idMap[r.project_id],part_id:null}));
+        .map(r=>({project_id:idMap[r.project_id],part_id:null,name:r.name||"Part",
+          quantity:num(r.quantity)||1,price:num(r.price),needed:!!r.needed}));
       if(pp.length) await run(sb.from("project_parts").insert(pp));
     }
-    if(d.fitness?.length) await run(sb.from("fitness_logs").upsert(strip(d.fitness),{onConflict:"user_id,log_date"}));
+    if(d.fitness?.length) await run(sb.from("fitness_logs").upsert(pick(d.fitness,["log_date","water_ml","exercise","exercise_minutes"]),{onConflict:"user_id,log_date"}));
     toast("Backup imported"); loadAll();
   }catch(err){ fail(err); } finally { e.target.value=""; } };
 
