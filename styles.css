@@ -2324,3 +2324,20 @@ html{scrollbar-width:thin;scrollbar-color:var(--scroll-color)}
 .dash-col .map-card,.bank-col .card{flex:none!important;height:auto!important}
 .settings-grid>.card{height:auto!important}
 .overview-grid .hero-dark{height:auto!important}
+
+/* Hackatime card compact: 28-day boxes small like year heatmap cells,
+   bars compact, card height normal like other map cards (no version change) */
+.hm-fit-28{padding:2px 0 0}
+.hm-fit-28 .heatmap{display:grid;width:max-content;max-width:100%;
+  grid-template-rows:repeat(7,var(--hm));grid-auto-flow:column;
+  grid-auto-columns:var(--hm);gap:2px}
+.hm-fit-28 .hm-cell{width:var(--hm);height:var(--hm);min-width:0;
+  aspect-ratio:auto;border-radius:2px}
+[data-map-card="hackatime"] .chart{height:84px;padding-top:12px;gap:8px}
+[data-map-card="hackatime"] .chart .b{width:min(26px,64%)}
+[data-map-card="hackatime"] .chart-x{margin-top:5px}
+[data-map-card="hackatime"] .hm-legend{margin-top:5px}
+[data-map-card="hackatime"] .lang-row{margin-top:8px}
+@media(max-width:900px){
+  [data-map-card="hackatime"] .chart{height:72px;padding-top:10px}
+}
