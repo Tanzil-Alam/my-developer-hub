@@ -2253,3 +2253,7 @@ html{scrollbar-width:thin;scrollbar-color:var(--scroll-color)}
 ::-webkit-scrollbar-thumb:hover{background:var(--scroll-thumb-hover);
   background-clip:padding-box}
 ::-webkit-scrollbar-corner{background:transparent}
+
+/* maps auto-refresh stamp (v2.0.5) */
+.hero-actions{align-items:center}
+.maps-updated{font-size:12px;font-weight:700;color:var(--muted);white-space:nowrap;align-self:center}
