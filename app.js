@@ -1,6 +1,6 @@
 "use strict";
 /* My Developer Hub — vanilla JS + Supabase */
-const APP_VERSION = "2.2.1";
+const APP_VERSION = "2.2.2";
 const $ = (s, el) => (el || document).querySelector(s);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const cfg = window.APP_CONFIG || {};
@@ -212,7 +212,7 @@ function updateMapCard(kind){
   if(!el) return false;
   captureFormState();
   el.innerHTML = kind==="github" ? githubMap() : hackatimeMap();
-  restoreFormState(true); scrollHeatmapsToCurrent();
+  restoreFormState(true);
   const u=document.querySelector(".maps-updated");
   if(u) u.textContent=mapsUpdatedLabel();
   return true;
@@ -1265,7 +1265,7 @@ function render(){
   lastSection = section;
   restoreFormState(prevSection===section);
   try { applyTheme(currentTheme(), false); } catch(e){ console.error(e); }
-  positionNavThumb(); initTilt(); initAnimations(switched); wirePartImagePicker(); scrollHeatmapsToCurrent();
+  positionNavThumb(); initTilt(); initAnimations(switched); wirePartImagePicker();
   saveSnapshot();
 }
 window.go = id => {
@@ -1407,51 +1407,16 @@ function yearHeatmap(cells, cls, label){
   }
   const blanks = Array.from({length:pad}, () =>
     `<span class="hm-cell hm-blank" aria-hidden="true"></span>`).join("");
-  return `<div class="heatmap-scroll hm-year-scroll" data-scroll-current tabindex="0" role="region" aria-label="${esc(label || "Activity, January to December")}">
-    <div class="hm-year">
-      <div class="hm-months" aria-hidden="true" style="grid-template-columns:repeat(${weeks},var(--hm-col,14px))">${months.map(m =>
+  return `<div class="hm-fit" role="region" aria-label="${esc(label || "Activity, January to December")}">
+    <div class="hm-year" style="--weeks:${weeks}">
+      <div class="hm-months" aria-hidden="true">${months.map(m =>
         `<span style="grid-column:${m.w + 1}">${esc(m.name)}</span>`).join("")}</div>
-      <div class="heatmap ${cls || ""}" role="img" aria-label="${esc(label || "Activity heatmap, January to December")}">${blanks}${cells.map((d,i) =>
+      <div class="heatmap hm-year-grid ${cls || ""}" role="img" aria-label="${esc(label || "Activity heatmap, January to December")}">${blanks}${cells.map((d,i) =>
         `<span class="hm-cell lv${Math.min(4,Math.max(0,num(d.level)))}${d.date===todayStr()?" hm-today":""}" style="--i:${Math.min(i,90)}" title="${esc(d.tip)}"></span>`).join("")}</div>
     </div></div>`;
 }
-/* Heatmaps show Jan-Dec; on load/render (and resize) auto-scroll so the
-   current week/month sits in the middle of the visible area — e.g. in
-   March, March is centered, with Jan-Feb left and Apr-Dec right.
-   Instant (no smooth jump) and clamped at both ends (Jan/Dec).
-   If the user manually scrolls a map, don't yank it back on the
-   2-minute auto-refresh re-render. */
-const hmUserScrolled = new Set();
-let hmResizeWired = false;
-function centerHeatmap(el){
-  const today = el.querySelector(".hm-today");
-  if(!today) { el.scrollLeft = Math.max(0, (el.scrollWidth - el.clientWidth) / 2); return; }
-  const er = el.getBoundingClientRect(), tr = today.getBoundingClientRect();
-  const target = el.scrollLeft + (tr.left - er.left) - (el.clientWidth - tr.width) / 2;
-  el.scrollLeft = Math.max(0, Math.min(el.scrollWidth - el.clientWidth, target));
-}
-function scrollHeatmapsToCurrent(){
-  const center = () => document.querySelectorAll("[data-scroll-current]").forEach(el => {
-    const key = el.getAttribute("aria-label") || "";
-    if(!el._hmWired){
-      el._hmWired = true;
-      ["wheel","touchmove","pointerdown"].forEach(ev =>
-        el.addEventListener(ev, () => hmUserScrolled.add(key), { passive:true }));
-    }
-    if(!hmUserScrolled.has(key)) centerHeatmap(el);
-  });
-  requestAnimationFrame(center);
-  // fonts/layout can settle a frame later on phone; re-center once
-  setTimeout(center, 120);
-  if(!hmResizeWired){
-    hmResizeWired = true;
-    let rt = 0;
-    addEventListener("resize", () => { clearTimeout(rt);
-      rt = setTimeout(() => { if(section === "dashboard") center(); }, 150); });
-    addEventListener("orientationchange", () =>
-      setTimeout(() => { if(section === "dashboard") center(); }, 250));
-  }
-}
+/* Heatmaps fit the whole year in one view (no scroll): cells scale
+   fluidly to the card width, so Jan-Dec is always fully visible. */
 function githubMap(){
   const name = githubUsername();
   if(!name) return `<div class="big">—</div>
@@ -1504,7 +1469,7 @@ function hackatimeMap(){
       <span class="streak-chip">${icon("clock")} ${hrs(weekSec)} this week</span></div>
     ${barChart(hacka.days.slice(-7).map(d=>({label:/^\d{4}-\d{2}-\d{2}$/.test(String(d.date||"")) ? new Date(d.date+"T12:00:00").toLocaleDateString(undefined,{weekday:"narrow"}) : "·",
       value:num(d.sec), tip:relDateLabel(d.date)+" · "+hrs(d.sec)})), "hacka-chart")}
-    <div class="heatmap-scroll" data-scroll-current aria-label="Hackatime coding, last 28 days" style="margin-top:14px">${heatmapCells(cells,"hk")}</div>
+    <div class="hm-fit hm-fit-28" aria-label="Hackatime coding, last 28 days" style="margin-top:14px">${heatmapCells(cells,"hk")}</div>
     <div class="hm-legend"><span>Last 28 days</span><span style="margin-left:auto">Less</span>${[0,1,2,3,4].map(l=>`<span class="hm-cell lv${l}"></span>`).join("")}<span>More</span></div>
     ${langs}${codingGoalStrip()}`;
 }
