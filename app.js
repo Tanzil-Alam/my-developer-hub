@@ -4,6 +4,35 @@ const APP_VERSION = "2.0.0";
 const $ = (s, el) => (el || document).querySelector(s);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const cfg = window.APP_CONFIG || {};
+/* Theme: Glassy Green (default, serif headings) <-> Pure Black dark toggle.
+   Chosen in the design test; persisted per device, applied instantly. */
+const THEME_KEY = "devhub-theme";
+const currentTheme = () => document.documentElement.dataset.theme === "black" ? "black" : "glassy";
+function applyTheme(name, persist){
+  const t = name === "black" ? "black" : "glassy";
+  document.documentElement.dataset.theme = t;
+  const meta = document.querySelector('meta[name="theme-color"]');
+  if(meta) meta.setAttribute("content", t === "black" ? "#000000" : "#0c2118");
+  if(persist){ try { localStorage.setItem(THEME_KEY, t); } catch(e){} }
+  document.querySelectorAll("[data-theme-toggle]").forEach(b => {
+    const black = t === "black";
+    b.setAttribute("aria-pressed", String(black));
+    b.setAttribute("aria-label", black ? "Switch to Glassy Green theme" : "Switch to Pure Black dark theme");
+    b.title = black ? "Glassy Green" : "Dark";
+    const lbl = b.querySelector("[data-theme-label]");
+    if(lbl) lbl.textContent = black ? "Glassy" : "Dark";
+  });
+  document.querySelectorAll("[data-theme-option]").forEach(b => {
+    const on = b.dataset.themeOption === t;
+    b.classList.toggle("active", on);
+    b.setAttribute("aria-pressed", String(on));
+  });
+}
+window.setTheme = name => { applyTheme(name, true); toast(name === "black" ? "Pure Black dark theme on" : "Glassy Green theme on"); };
+window.toggleTheme = () => window.setTheme(currentTheme() === "black" ? "glassy" : "black");
+try { applyTheme(localStorage.getItem(THEME_KEY) === "black" ? "black" : "glassy", false); }
+catch(e){ applyTheme("glassy", false); }
+
 const configured = cfg.SUPABASE_URL && cfg.SUPABASE_ANON_KEY &&
   !cfg.SUPABASE_URL.includes("PASTE_") && !cfg.SUPABASE_ANON_KEY.includes("PASTE_");
 /* Remember me: checked -> localStorage (stays signed in), unchecked -> sessionStorage (gone when tab closes) */
@@ -189,6 +218,8 @@ const ICON_PATHS = {
   alert:'<path d="M12 4 3.5 19.5h17Z"/><path d="M12 10v4.5"/><circle cx="12" cy="17.2" r="1" fill="currentColor" stroke="none"/>',
   keyboard:'<rect x="3" y="6.5" width="18" height="11" rx="2.5"/><path d="M6.5 10h.01M10 10h.01M13.5 10h.01M17 10h.01M7 14h10"/>',
   logout:'<path d="M14 5h3.5A1.5 1.5 0 0 1 19 6.5v11A1.5 1.5 0 0 1 17.5 19H14M10 8l-4 4 4 4M6 12h9"/>',
+  moon:'<path d="M20 14.5A8.5 8.5 0 1 1 9.5 4a7 7 0 0 0 10.5 10.5Z"/>',
+  leaf:'<path d="M5 19C5 11 10 5.5 19 5c.5 9-4.5 14-12.5 14M5 19c2-5 5-8.5 9.5-11"/>',
   wallet:'<rect x="3.5" y="6" width="17" height="13" rx="3"/><path d="M3.5 10h17M16.5 14.5h.01"/>'
 };
 const icon = (name, cls) => `<svg class="ic-svg ${cls||""}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICON_PATHS[name]||ICON_PATHS.dashboard}</svg>`;
@@ -1505,6 +1536,7 @@ function render(){
         <button class="burger" aria-label="Open menu" aria-haspopup="dialog" aria-expanded="${drawerOpen}" onclick="toggleDrawer(true)">${icon("menu")}</button>
         <div class="logo"><i></i> My Developer Hub</div>
         <nav class="nav" aria-label="Primary">${nav}</nav>
+        <button class="theme-btn" data-theme-toggle onclick="toggleTheme()" aria-pressed="false" aria-label="Switch to Pure Black dark theme" title="Dark"><span class="theme-ic theme-ic-moon">${icon("moon")}</span><span class="theme-ic theme-ic-leaf">${icon("leaf")}</span><span data-theme-label>Dark</span></button>
         <button class="cmd-btn" onclick="openPalette()" aria-keyshortcuts="Control+K"
           aria-label="Open command palette, search everything" title="Search everything (Ctrl+K)">
           ${icon("search")}<span>Search</span><kbd>Ctrl K</kbd></button>
@@ -1515,6 +1547,7 @@ function render(){
       `<button class="${section===id?"active":""}" onclick="go('${id}')"
         ${section===id?'aria-current="page"':""} aria-label="${label}">${icon(id)}<span>${id==="dashboard"?"Home":id==="projects"?"Projects":label}</span></button>`).join("")}</nav>`;
   lastSection = section;
+  applyTheme(currentTheme(), false);
   positionNavThumb(); initTilt(); initAnimations(switched); wirePartImagePicker(); scrollHeatmapsToEnd();
 }
 window.go = id => { section=id; drawerOpen=false; render();
@@ -2284,6 +2317,13 @@ function viewSettings(){
         <button class="pill" style="justify-content:center">Save settings</button>
       </form></div>
     <div style="display:grid;gap:18px">
+      <div class="card"><div class="panel-h"><h3>Appearance</h3><span class="muted">On this device</span></div>
+        <p class="muted">Glassy Green is the default. Turn on Dark for the Pure Black theme.</p>
+        <div class="theme-options" role="group" aria-label="Theme">
+          <button type="button" class="theme-option theme-option-glassy" data-theme-option="glassy" onclick="setTheme('glassy')" aria-pressed="true">${icon("leaf")}<span><b>Glassy Green</b><small>Deep green glass, serif headings</small></span></button>
+          <button type="button" class="theme-option theme-option-black" data-theme-option="black" onclick="setTheme('black')" aria-pressed="false">${icon("moon")}<span><b>Dark — Pure Black</b><small>Black glass, white accent</small></span></button>
+        </div>
+        <button type="button" class="small-btn" data-theme-toggle onclick="toggleTheme()" aria-pressed="false" style="margin-top:10px">${icon("moon")} <span data-theme-label>Dark</span> toggle</button></div>
       <div class="card"><div class="panel-h"><h3>Goals</h3><span class="muted">On this device</span></div>
         <form class="form" onsubmit="saveGoals(event)">
           <label>Electronics savings goal amount
