@@ -1,6 +1,6 @@
 "use strict";
 /* My Developer Hub — vanilla JS + Supabase */
-const APP_VERSION = "2.0.1";
+const APP_VERSION = "2.0.4";
 const $ = (s, el) => (el || document).querySelector(s);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const cfg = window.APP_CONFIG || {};
@@ -280,7 +280,11 @@ addEventListener("error", e => {
 addEventListener("unhandledrejection", e => reportGlobalError(e.reason));
 addEventListener("offline", () => toast("You are offline. Changes may not save until you reconnect.", "info"));
 addEventListener("online", () => toast("Back online", "success"));
-const balance = () => bank.reduce((s,t)=>s+num(t.amount),0);
+/* Savings can never go minus: raw sum is for validation only,
+   balance() shown in UI is clamped at 0 (legacy negative data). */
+const rawBalance = () => bank.reduce((s,t)=>s+num(t.amount),0);
+const balance = () => Math.max(0, rawBalance());
+const wouldGoMinus = nextRaw => Math.round(nextRaw*100) < 0 && nextRaw < rawBalance() - 1e-9;
 const stockParts = () => parts.filter(p=>!p.needed);
 const partsValue = () => stockParts().reduce((s,p)=>s+num(p.quantity)*num(p.price),0);
 const fitOn = d => fitness.find(f=>f.log_date===d) || {water_ml:0,exercise:false,exercise_minutes:0};
@@ -1580,8 +1584,6 @@ function viewDashboard(){
       <div class="card map-card">${githubMap()}</div>
       <div class="panel-h" style="margin-top:20px"><h3>Hackatime map</h3><span class="muted">Coding time</span></div>
       <div class="card map-card">${hackatimeMap()}</div>
-      <div class="panel-h" style="margin-top:20px"><h3>Fitness map</h3><span class="muted">Exercise time</span></div>
-      <div class="card map-card">${fitnessMap()}</div>
     </div>
     <div class="dash-col">
       <div class="panel-h"><h3>Overview</h3><span class="muted">Developer hub</span></div>
@@ -1595,6 +1597,8 @@ function viewDashboard(){
         ${infoCard(icon("code"),"Coding",hacka&&!hacka.error?hrs(hacka.todaySec)+" today":(profile.hackatime_key?"Loading":"Add Hackatime"),hacka&&!hacka.error?Math.min(100,num(hacka.todaySec)/144):0,"settings")}
       </div>
       <p class="muted" style="margin-top:14px">Parts value ${fmt(partsValue())} · ${stockParts().filter(p=>num(p.quantity)===0).length} out of stock</p>
+      <div class="panel-h" style="margin-top:20px"><h3>Fitness map</h3><span class="muted">Exercise time</span></div>
+      <div class="card map-card">${fitnessMap()}</div>
     </div>
   </div>`;
 }
@@ -1606,7 +1610,7 @@ function viewBank(){
   const rows = bank.filter(t=>!q || (t.note||"").toLowerCase().includes(q));
   // running balance chart (oldest -> newest, last 30)
   const asc = [...bank].reverse(); let run=0;
-  const pts = asc.map(t=>{ run+=num(t.amount); return {date:t.txn_date, v:run}; }).slice(-30);
+  const pts = asc.map(t=>{ run+=num(t.amount); return {date:t.txn_date, v:Math.max(0,run)}; }).slice(-30);
   let chart = `<p class="muted">Add your first savings to see the savings chart.</p>`;
   if(pts.length){
     const min=Math.min(...pts.map(p=>p.v),0), max=Math.max(...pts.map(p=>p.v),1);
@@ -1630,7 +1634,7 @@ function viewBank(){
     <div class="card">
       <div class="panel-h"><h3>Add or spend savings</h3></div>
       <form class="form" id="bankForm" onsubmit="addTxn(event)">
-        <label>Amount<input type="number" id="amt" step="any" min="0" required inputmode="decimal" autocomplete="off" placeholder="500"></label>
+        <label>Amount<input type="number" id="amt" step="any" min="0.01" required inputmode="decimal" autocomplete="off" placeholder="500"></label>
         <label>Note<input type="text" id="note" autocomplete="off" placeholder="Pocket money, ESP32, sensor…"></label>
         <label>Date<input type="date" id="bdate" autocomplete="off" value="${todayStr()}"></label>
         <div class="row">
@@ -1658,8 +1662,15 @@ function viewBank(){
 window.addTxn = async e => {
   e.preventDefault();
   const dir = Number(e.submitter?.dataset.dir || 1);
-  const amt = Math.abs(Number($("#amt").value));
-  if(!amt) return toast("Enter an amount");
+  const amt = Number($("#amt").value);
+  if(!isFinite(amt) || amt <= 0){
+    toast("Enter an amount more than 0", "error");
+    $("#amt").focus(); $("#amt").select(); return;
+  }
+  if(dir < 0 && Math.round(amt*100) > Math.round(balance()*100)){
+    toast("Not enough savings — your balance is " + fmt(balance()), "error");
+    $("#amt").focus(); $("#amt").select(); return;
+  }
   const done = beginBusy(e.submitter, dir > 0 ? "Adding savings…" : "Spending…");
   try {
     const { data, error } = await sb.from("bank_transactions")
@@ -1684,6 +1695,8 @@ window.editTxn = async (id, btn) => {
         return { field:"amount", message:"Enter a valid amount, for example 500, or -200 for spending." };
       if(amount === 0)
         return { field:"amount", message:"Amount cannot be 0. Enter how much you saved or spent." };
+      if(wouldGoMinus(rawBalance() - num(t.amount) + amount))
+        return { field:"amount", message:"Not enough savings — this change would make your balance minus. Your balance is " + fmt(balance()) + "." };
       return null;
     },
     onSave: async v => {
@@ -1696,6 +1709,8 @@ window.editTxn = async (id, btn) => {
 };
 window.delTxn = async (id, btn) => {
   const t = bank.find(x=>x.id===id);
+  if(t && wouldGoMinus(rawBalance() - num(t.amount)))
+    return toast("Not enough savings — deleting this would make your balance minus", "error");
   if(!await confirmDialog({ title:"Delete this savings entry?",
     message:(t ? `${t.note || (num(t.amount)>=0?"Add savings":"Spend")} · ${fmt(Math.abs(num(t.amount)))} · ${dateLabel(t.txn_date)}. ` : "") +
       "This cannot be undone.",
@@ -2038,7 +2053,7 @@ function viewSettings(){
     : deferredInstall ? ""
     : "If no install button appears, use your browser menu — “Install app” or “Add to Home Screen”.";
   return titleRow("Settings") + `
-  <div class="grid2">
+  <div class="settings-grid">
     <div class="card"><div class="panel-h"><h3>Profile</h3></div>
       <form class="form" onsubmit="saveSettings(event)">
         <label>Your name<input type="text" id="sname" autocomplete="name" value="${esc(profile.name||"")}" placeholder="Your name"></label>
@@ -2051,7 +2066,7 @@ function viewSettings(){
         <p class="muted">Your Hackatime key stays private in your account and is never included in backups.</p>
         <button class="pill" style="justify-content:center">Save settings</button>
       </form></div>
-    <div style="display:grid;gap:18px">
+    <div class="settings-stack">
       <div class="card"><div class="panel-h"><h3>Appearance</h3><span class="muted">On this device</span></div>
         <p class="muted">Glassy Green is the default. Turn on Dark for the Pure Black theme.</p>
         <div class="theme-options" role="group" aria-label="Theme">
@@ -2144,6 +2159,11 @@ window.importBackup = async e => {
     if(!await confirmDialog({ title:"Import this backup?",
       message:"It adds rows to your current data. Nothing you have now is deleted.",
       confirmText:"Import" })){ e.target.value=""; return; }
+    const importedNet=(Array.isArray(d.bank)?d.bank:[]).reduce((sum,t)=>sum+num(t.amount),0);
+    if(wouldGoMinus(rawBalance() + importedNet)){
+      toast("Not enough savings — this backup would make your balance minus", "error");
+      e.target.value=""; return;
+    }
     const strip=rows=>(Array.isArray(rows)?rows:[]).map(({id,user_id,created_at,...r})=>r);
     const run=async q=>{ const {error}=await q; if(error) throw error; };
     if(d.bank?.length) await run(sb.from("bank_transactions").insert(strip(d.bank)));
